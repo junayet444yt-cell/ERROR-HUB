@@ -140,3 +140,6 @@ If yt-dlp is refused, the app looks at the old.reddit.com page (with the "I am o
 v38: new mobile-first design (glass cards, scrolling quality chips, bottom-sheet settings, logo in the top bar).
 Facebook share links (facebook.com/share/...) are resolved to the real page and, if needed, the public preview video is used.
 Android: ffmpeg is downloaded from GitHub during the build; Settings shows whether ffmpeg / JavaScript work on the device.
+
+v40: new original "shadow aura" logo (app icon, web icon, Windows icon) and a dark aura background (drifting violet/blue smoke,
+breathing aura, rising shadow flames, ring + shadow motes where you tap).
