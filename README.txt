@@ -143,3 +143,20 @@ Android: ffmpeg is downloaded from GitHub during the build; Settings shows wheth
 
 v40: new original "shadow aura" logo (app icon, web icon, Windows icon) and a dark aura background (drifting violet/blue smoke,
 breathing aura, rising shadow flames, ring + shadow motes where you tap).
+
+
+----------------------------------------------------------
+18+ AGE GATE (added)
+----------------------------------------------------------
+The web/PWA frontend now asks for date of birth before use. The server checks the
+age and stores only an age_verified session flag (the date of birth is not stored).
+Video fetch, alternate-video selection, extraction and media delivery are blocked
+server-side until the session is verified. Under-18 users are denied.
+
+IMPORTANT: This is a self-declared DOB age gate, not robust identity/age assurance
+or government-ID verification. If this service is publicly deployed, check the
+laws and platform rules for every country where it is available and use an
+appropriate compliant age-assurance provider if required. Do not host, link to,
+or distribute sexual content involving minors, non-consensual/intimate-image
+abuse, hidden-camera content, or material uploaded without rights/consent.
+Only download content when you have permission and the source permits it.

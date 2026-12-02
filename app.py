@@ -80,6 +80,35 @@ app.config.update(SESSION_COOKIE_SAMESITE="Lax", SESSION_COOKIE_HTTPONLY=True,
                   SESSION_COOKIE_SECURE=bool(os.environ.get("RENDER")),
                   PERMANENT_SESSION_LIFETIME=60 * 60 * 24 * 30)
 
+
+# 18+ gate: DOB is checked but never stored; only a boolean session flag is retained.
+@app.before_request
+def require_adult_for_video_actions():
+    protected = request.path in ("/api/fetch", "/api/alt", "/api/extract") or request.path.startswith("/media/")
+    if protected and not session.get("age_verified"):
+        return jsonify(error="18+ age verification required.", age_required=True), 403
+
+
+@app.route("/api/age-verify", methods=["POST"])
+def age_verify():
+    from datetime import date
+    body = request.get_json(silent=True) or {}
+    raw = str(body.get("date_of_birth", "")).strip()
+    try:
+        dob = date.fromisoformat(raw)
+        today = date.today()
+        if dob > today:
+            raise ValueError("future date")
+        years = today.year - dob.year - ((today.month, today.day) < (dob.month, dob.day))
+    except Exception:
+        return jsonify(ok=False, error="Enter a valid date of birth."), 400
+    if years < 18:
+        session.clear()
+        return jsonify(ok=False, error="Access is restricted to adults aged 18 or older."), 403
+    session.permanent = True
+    session["age_verified"] = True
+    return jsonify(ok=True, age_verified=True)
+
 files = {}
 hits = {}
 lock = threading.Lock()
@@ -698,7 +727,7 @@ def on_error(e):
 
 @app.route("/api/status")
 def status():
-    return jsonify(need=bool(PASSWORD), ok=bool(session.get("ok")) or not PASSWORD, contact=CONTACT,
+    return jsonify(need=bool(PASSWORD), ok=bool(session.get("ok")) or not PASSWORD, age_verified=bool(session.get("age_verified")), contact=CONTACT,
                    blocked=BLOCKED_NAMES, max_mb=MAX_MB, ffmpeg=bool(shutil.which("ffmpeg")),
                    js=bool(os.environ.get("QJS_PATH") or shutil.which("deno") or shutil.which("node")), stats=bool(TEL_URL))
 
