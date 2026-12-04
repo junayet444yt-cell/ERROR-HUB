@@ -50,13 +50,13 @@ CACHE = os.environ.get("VCACHE") or os.path.join(tempfile.gettempdir(), "vcache"
 os.makedirs(CACHE, exist_ok=True)
 ANDROID = os.environ.get("ERRORHUB_ANDROID") == "1"
 
-# No site is blocked by default (YouTube, adult sites, everything is allowed).
-# To block something set BLOCKED_SITES (comma separated, "none" = block nothing).
-_default_block = "none"
-_raw_block = os.environ.get("BLOCKED_SITES", _default_block).strip().lower()
+# Reddit is blocked. To block more sites set BLOCKED_SITES (comma separated).
+# Adult (18+) content is ALWAYS blocked, see the adult filter below.
+_default_block = "reddit.com,redd.it"
+_raw_block = (os.environ.get("BLOCKED_SITES", "") + "," + _default_block).strip().lower()
 BLOCKED = tuple(d.strip() for d in _raw_block.split(",") if d.strip() and d.strip() != "none")
 BLOCKED_EXTRACTORS = tuple(sorted({d.split(".")[0] for d in BLOCKED})) or ("\0",)
-_LABELS = {"youtube": "YouTube", "youtu": "YouTube", "youtube-nocookie": "YouTube", "facebook": "Facebook",
+_LABELS = {"reddit": "Reddit", "redd": "Reddit", "youtube": "YouTube", "youtu": "YouTube", "youtube-nocookie": "YouTube", "facebook": "Facebook",
            "fb": "Facebook", "instagram": "Instagram"}
 BLOCKED_NAMES = list(dict.fromkeys(_LABELS.get(d.split(".")[0], d.split(".")[0].title()) for d in BLOCKED))
 BLOCK_MSG = (" and ".join([", ".join(BLOCKED_NAMES[:-1]), BLOCKED_NAMES[-1]]) if len(BLOCKED_NAMES) > 1
@@ -79,35 +79,6 @@ app.secret_key = os.environ.get("SECRET_KEY") or (
 app.config.update(SESSION_COOKIE_SAMESITE="Lax", SESSION_COOKIE_HTTPONLY=True,
                   SESSION_COOKIE_SECURE=bool(os.environ.get("RENDER")),
                   PERMANENT_SESSION_LIFETIME=60 * 60 * 24 * 30)
-
-
-# 18+ gate: DOB is checked but never stored; only a boolean session flag is retained.
-@app.before_request
-def require_adult_for_video_actions():
-    protected = request.path in ("/api/fetch", "/api/alt", "/api/extract") or request.path.startswith("/media/")
-    if protected and not session.get("age_verified"):
-        return jsonify(error="18+ age verification required.", age_required=True), 403
-
-
-@app.route("/api/age-verify", methods=["POST"])
-def age_verify():
-    from datetime import date
-    body = request.get_json(silent=True) or {}
-    raw = str(body.get("date_of_birth", "")).strip()
-    try:
-        dob = date.fromisoformat(raw)
-        today = date.today()
-        if dob > today:
-            raise ValueError("future date")
-        years = today.year - dob.year - ((today.month, today.day) < (dob.month, dob.day))
-    except Exception:
-        return jsonify(ok=False, error="Enter a valid date of birth."), 400
-    if years < 18:
-        session.clear()
-        return jsonify(ok=False, error="Access is restricted to adults aged 18 or older."), 403
-    session.permanent = True
-    session["age_verified"] = True
-    return jsonify(ok=True, age_verified=True)
 
 files = {}
 hits = {}
@@ -153,6 +124,99 @@ def rate_ok(bucket):
             for k in [k for k, v in hits.items() if not v or now - v[-1] > RATE_WINDOW]:
                 hits.pop(k, None)
     return True
+
+
+# =====================  adult (18+) filter - always on, so the app can be published safely  =====================
+class AdultBlocked(BaseException):
+    """BaseException on purpose: no 'except Exception' fallback anywhere can swallow it and carry on downloading."""
+
+
+ADULT_MSG = "This link looks like adult (18+) content."
+_ctx = threading.local()
+
+
+def adult_allowed():
+    """True when the person has confirmed in the pop-up that they are 18 or older (sent as adult_ok)."""
+    return bool(getattr(_ctx, "adult_ok", False))
+ADULT_DOMAINS = (
+    "pornhub.com", "xvideos.com", "xnxx.com", "xhamster.com", "redtube.com", "youporn.com", "spankbang.com", "eporner.com",
+    "tube8.com", "tnaflix.com", "beeg.com", "motherless.com", "thisvid.com", "hqporner.com", "porn.com", "sex.com", "pornone.com",
+    "chaturbate.com", "stripchat.com", "bongacams.com", "cam4.com", "livejasmin.com", "camsoda.com", "myfreecams.com",
+    "onlyfans.com", "fansly.com", "manyvids.com", "clips4sale.com", "brazzers.com", "bangbros.com", "naughtyamerica.com",
+    "realitykings.com", "rule34.xxx", "rule34.xyz", "e621.net", "nhentai.net", "hanime.tv", "hentaihaven.xxx", "hentai2read.com",
+    "redgifs.com", "erome.com", "fapello.com", "xtube.com", "pornpics.com", "4tube.com", "drtuber.com", "txxx.com", "hclips.com",
+    "porntrex.com", "fuq.com", "sunporno.com", "nuvid.com", "pornhd.com", "lovehomeporn.com", "tubegalore.com", "ixxx.com",
+    "daftsex.com", "xmovies8.com", "javhd.com", "jav.guru", "missav.com", "supjav.com", "iwara.tv", "fapality.com", "desitales2.com",
+    "desixnxx.com", "mmsbaba.com", "kamababa.com", "indianpornvideos.com", "hotscope.tv", "eroprofile.com", "camwhores.tv",
+    "justforfans.com", "patreon.com/adult", "bellesa.co", "cumlouder.com", "mydirtyhobby.com", "pornktube.com", "pornzog.com")
+ADULT_TLDS = (".xxx", ".porn", ".adult", ".sex", ".sexy")
+ADULT_HOST_PARTS = ("porn", "xxx", "xvideo", "xnxx", "xhamster", "hentai", "nsfw", "erotic", "nudes", "onlyfans", "fansly",
+                    "redtube", "youporn", "spankbang", "brazzers", "chaturbate", "stripchat", "bongacams", "camgirl", "fuckin", "fucked")
+_ADULT_WORDS = (r"porn\w*|xxx|nsfw|hentai|erotic\w*|nude\w*|naked|fuck\w*|blowjob\w*|handjob\w*|cumshot\w*|orgasm\w*|milf|onlyfans|"
+                r"camgirl\w*|sex|sexy|sexual\w*|sexting|sextape|sexvideo|bluefilm|blue film|mms scandal|scandal video|chudai|chodai|"
+                r"boobs|tits|pussy|creampie|gangbang\w*|threesome|slut\w*|whore\w*|stripper\w*|bdsm|fetish\w*|anal|masturbat\w*|"
+                r"r18|18 plus|adult only|adults only|cuckold\w*|incest\w*|dildo\w*|escort girl\w*|hardcore sex")
+ADULT_RE = re.compile(r"\b(?:" + _ADULT_WORDS + r")\b", re.I)
+
+
+def adult_text(t):
+    """True if ordinary text (title, description, link words) is adult."""
+    return bool(t) and bool(ADULT_RE.search(re.sub(r"[^a-z0-9]+", " ", str(t).lower())))
+
+
+def adult_url(url):
+    p = urlparse(url or "")
+    host = (p.hostname or "").lower()
+    if host.endswith(ADULT_TLDS) or any(host == d or host.endswith("." + d) for d in ADULT_DOMAINS):
+        return True
+    if any(w in host for w in ADULT_HOST_PARTS) or any(t in ("sex", "sexy", "sexo", "nude", "nudes", "milf", "fetish", "escort", "escorts") for t in re.split(r"[^a-z0-9]+", host)):
+        return True
+    return adult_text(p.path + " " + p.query)
+
+
+def adult_reason(info):
+    """Why a yt-dlp result is adult, or None."""
+    if not isinstance(info, dict):
+        return None
+    try:
+        if int(info.get("age_limit") or 0) >= 18:
+            return "age limit 18"
+    except Exception:
+        pass
+    for k in ("webpage_url", "original_url", "url"):
+        v = info.get(k)
+        if isinstance(v, str) and v.startswith("http") and adult_url(v):
+            return "adult link"
+    parts = [info.get("title"), str(info.get("description") or "")[:800], info.get("uploader"), info.get("channel"),
+             " ".join(str(x) for x in (info.get("tags") or [])[:40]), " ".join(str(x) for x in (info.get("categories") or [])[:20])]
+    if adult_text(" ".join(str(x) for x in parts if x)):
+        return "adult words"
+    return None
+
+
+_TRUSTED_HOSTS = ("youtube.com", "youtu.be", "instagram.com", "tiktok.com", "facebook.com", "fb.watch", "x.com", "twitter.com", "twimg.com")
+
+
+def page_check(url):
+    """Unknown websites have no clean metadata: read the page itself (title, description and the standard
+    'RTA' adult label that adult sites are required to carry) before anything is downloaded."""
+    host = (urlparse(url).hostname or "").lower()
+    if adult_allowed() or any(host == d or host.endswith("." + d) for d in _TRUSTED_HOSTS):
+        return
+    try:
+        code, text = page_get(url)
+    except Exception:
+        return
+    head = (text or "")[:300000]
+    if "RTA-5042-1996-1400-1577-RTA" in head:
+        raise AdultBlocked("RTA label")
+    if re.search(r'name=["\']rating["\'][^>]*content=["\'](?:adult|mature|rta)', head, re.I) or \
+       re.search(r'content=["\'](?:adult|mature)["\'][^>]*name=["\']rating["\']', head, re.I):
+        raise AdultBlocked("rating meta")
+    bits = re.findall(r"<title[^>]*>([^<]{0,300})", head, re.I)
+    bits += re.findall(r'<meta[^>]+(?:name|property)=["\'](?:description|keywords|og:title|og:description|twitter:title)["\'][^>]*content=["\']([^"\']{0,400})', head, re.I)
+    if adult_text(" ".join(bits)):
+        raise AdultBlocked("page words")
 
 
 def is_blocked(url):
@@ -454,6 +518,8 @@ def x_lookup(url):
             continue
         cands = []
         tw = data.get("tweet") or {}
+        if (data.get("possibly_sensitive") or tw.get("possibly_sensitive") or adult_text((tw.get("text") or "") + " " + (data.get("text") or ""))) and not adult_allowed():
+            raise AdultBlocked("sensitive post")
         if tw:  # FxTwitter
             for t in (tw, tw.get("quote") or {}):
                 for v in ((t.get("media") or {}).get("videos") or []):
@@ -577,18 +643,26 @@ def build_format(q, has_ffmpeg):
 
 
 def _ydl(url, vid, headers=None, yt_clients=None, quality="1080", fmt=None):
+    base_filter = ytdlp().utils.match_filter_func("!is_live & duration<=?%d" % (MAX_MINUTES * 60))
+
+    def mf(info, *, incomplete=False):
+        why = adult_reason(info)
+        if why and not adult_allowed():
+            raise AdultBlocked(why)
+        return base_filter(info, incomplete=incomplete)
+
     opts = {
         "outtmpl": os.path.join(CACHE, vid + ".%(ext)s"),
         "format": build_format(quality, bool(shutil.which("ffmpeg"))),
         "merge_output_format": "mp4",
         "noplaylist": True,
         "playlistend": 1,  # a page with several videos: never download them all
-        "match_filter": ytdlp().utils.match_filter_func("!is_live & duration<=?%d" % (MAX_MINUTES * 60)),
+        "match_filter": mf,
         "quiet": True,
         "no_warnings": True,
         "socket_timeout": 30,
         "retries": 3,
-        "concurrent_fragment_downloads": 4,
+        "concurrent_fragment_downloads": 16,
         "max_filesize": MAX_MB * 1024 * 1024,
         "http_headers": {"User-Agent": UA, **(headers or {})},
     }
@@ -727,7 +801,7 @@ def on_error(e):
 
 @app.route("/api/status")
 def status():
-    return jsonify(need=bool(PASSWORD), ok=bool(session.get("ok")) or not PASSWORD, age_verified=bool(session.get("age_verified")), contact=CONTACT,
+    return jsonify(need=bool(PASSWORD), ok=bool(session.get("ok")) or not PASSWORD, contact=CONTACT,
                    blocked=BLOCKED_NAMES, max_mb=MAX_MB, ffmpeg=bool(shutil.which("ffmpeg")),
                    js=bool(os.environ.get("QJS_PATH") or shutil.which("deno") or shutil.which("node")), stats=bool(TEL_URL))
 
@@ -746,13 +820,26 @@ def login():
     return jsonify(error="Wrong password"), 403
 
 
+def best_title(info):
+    """The title written on the video / audio. Some sites give a useless title ("Video by name", an id); then the
+    first line of the caption is used instead. Never a made-up name."""
+    t = clean_title(info.get("title") or info.get("fulltitle"))
+    desc = str(info.get("description") or "")
+    useless = (t == "video" or re.match(r"^(?:video|reel|photo|post|clip)\b.*\bby\b", t, re.I) or re.fullmatch(r"[A-Za-z0-9_\-]{6,}", t) or t.lower().startswith(("untitled", "playlist")))
+    if useless and desc.strip():
+        first = next((ln.strip() for ln in desc.splitlines() if ln.strip()), "")
+        if first:
+            return clean_title(first)
+    return t
+
+
 def reply(vid, info, alts, host="", quality=""):
     found = [f for f in glob.glob(os.path.join(CACHE, vid + ".*")) if not f.endswith((".part", ".ytdl"))]
     if not found:
         drop(vid)
         return jsonify(error="Video file not found (it may be too large - limit %d MB)." % MAX_MB), 400
     path = max(found, key=os.path.getsize)
-    title = clean_title(info.get("title"))
+    title = best_title(info)
     mine = info.get("duration") or probe_duration(path)
     others = []
     for i, (u, r, d) in enumerate(alts[:6]):  # other videos found on the same page (not the one we are returning)
@@ -860,6 +947,8 @@ def facebook_preview(url):
         m = re.search(r'<meta[^>]+property=["\']%s["\'][^>]+content=["\']([^"\']+)' % re.escape(prop), page, re.I) or \
             re.search(r'<meta[^>]+content=["\']([^"\']+)["\'][^>]+property=["\']%s["\']' % re.escape(prop), page, re.I)
         return _html.unescape(m.group(1)) if m else None
+    if adult_text((meta("og:title") or "") + " " + (meta("og:description") or "")) and not adult_allowed():
+        raise AdultBlocked("facebook page words")
     real = meta("og:url") or final
     real = real if (real and url_is_safe(real) and "login" not in real and "checkpoint" not in real) else url
     vid = meta("og:video:secure_url") or meta("og:video:url") or meta("og:video")
@@ -895,13 +984,23 @@ def fix_reddit_url(url):
 @need_auth
 def fetch():
     body = request.get_json(silent=True) or {}
+    _ctx.adult_ok = bool(body.get("adult_ok"))
     url = str(body.get("url") or "").strip()
+    m_link = re.search(r"https?://[^\s<>\"']+", url, re.I)      # a whole sentence was pasted: take the link out of it
+    if m_link:
+        url = m_link.group(0).rstrip(").,;!?\"'")
+    elif url.startswith("//"):
+        url = "https:" + url
+    elif re.match(r"^(?:www\.)?[\w-]+(?:\.[\w-]+)+(?::\d+)?(?:[/?#]|$)", url, re.I):   # example.com/video without https://
+        url = "https://" + url
     if not url:
         return jsonify(error="Paste a video link first."), 400
     if len(url) > 2000 or not url_is_safe(url):
         return jsonify(error="Invalid link. Paste the full link starting with http:// or https://"), 400
     if BLOCKED and is_blocked(url):
         return jsonify(error=BLOCK_MSG), 403
+    if adult_url(url) and not adult_allowed():
+        return jsonify(error=ADULT_MSG, adult_required=True), 403
     if not rate_ok("fetch"):
         return jsonify(error="Too many requests. Please wait a few minutes and try again."), 429
     url = re.sub(r"^(https?://)(?:www\.|mobile\.|m\.)?(?:fxtwitter|vxtwitter|fixupx|fixvx|twittpr)\.com", r"\1x.com", url, flags=re.I)
@@ -913,6 +1012,10 @@ def fetch():
         url = re.sub(r"[?&](mibextid|rdid|share_url|fs|sfnsn)=[^&#]*", "", url).replace("?&", "?").rstrip("?&")
         if re.search(r"/share/|fb\.watch|fb\.me", url, re.I):  # share links give "HTTP 400" in yt-dlp: use the real page
             url, fb_direct = facebook_preview(url)
+    if (BLOCKED and is_blocked(url)) or False:   # a short link may have turned into a blocked site
+        return jsonify(error=BLOCK_MSG), 403
+    if adult_url(url) and not adult_allowed():
+        return jsonify(error=ADULT_MSG, adult_required=True), 403
     quality = pick_quality(body.get("quality"))
     ref_in = str(body.get("referer") or "").strip()
     if ref_in and (len(ref_in) > 2000 or not url_is_safe(ref_in)):
@@ -961,6 +1064,9 @@ def fetch():
                         err = err or e5
             except Exception:
                 pass
+        if (info is None and not re.search(r"youtu(\.be|be\.com)", url.lower())) or \
+           (info is not None and str(info.get("extractor_key", "")).lower() in ("generic", "html5")):
+            page_check(url)   # unknown website: read the page first (adult label / words) before using it
         if info is None and not re.search(r"youtu(\.be|be\.com)", url.lower()):  # fallback: dig the real video link out of the page (not for YouTube pages)
             try:
                 ranked = rank_candidates(find_media(url, ref_in or None), with_dur=True)
@@ -1024,6 +1130,10 @@ def fetch():
             drop(vid)
             return jsonify(error=BLOCK_MSG), 403
         return reply(vid, info, alts, site_of(url), quality)
+    except AdultBlocked as ab:
+        drop(vid)
+        track("fetch_fail", site_of(url), "adult_asked")
+        return jsonify(error=ADULT_MSG, adult_required=True), 403
     finally:
         slots.release()
 

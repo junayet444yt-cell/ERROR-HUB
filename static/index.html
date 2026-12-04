@@ -336,6 +336,36 @@ main{max-width:560px;padding:0 16px 120px}
 .logo{box-shadow:0 0 0 1px rgba(150,130,255,.4),0 0 26px rgba(110,70,255,.65);animation:float 5s ease-in-out infinite,aura 3.6s ease-in-out infinite}
 @keyframes aura{50%{box-shadow:0 0 0 1px rgba(150,130,255,.6),0 0 44px 4px rgba(110,70,255,.95)}}
 .brand .a{filter:drop-shadow(0 0 14px rgba(124,92,255,.7))}
+
+/* ===================== v43: calmer (no flicker), nothing copyable, age pop-up ===================== */
+html,body,body *{-webkit-user-select:none!important;user-select:none!important;-webkit-touch-callout:none!important}
+input,textarea{-webkit-user-select:text!important;user-select:text!important}
+::selection{background:transparent}
+html{-webkit-tap-highlight-color:transparent}
+img,a,svg,video{-webkit-user-drag:none}
+/* flicker fixes: no live blur behind moving layers, no repainting animations */
+.top{position:relative;-webkit-backdrop-filter:none;backdrop-filter:none;background:none}
+.sys>.in{-webkit-backdrop-filter:none;backdrop-filter:none;background:linear-gradient(180deg,rgba(18,13,48,.94),rgba(8,6,24,.97))}
+.wp{filter:none;background:radial-gradient(ellipse at 50% 100%,rgba(104,64,255,.40),rgba(40,120,255,.14) 50%,transparent 72%)}
+.hero h2{animation:none;background-size:100% auto}
+.logo{animation:float 5s ease-in-out infinite}
+.logo{position:relative}
+.go::after{left:0;transform:translateX(-160%) skewX(-20deg);animation:sweep2 4s ease-in-out infinite}
+@keyframes sweep2{0%,55%{transform:translateX(-160%) skewX(-20deg)}100%{transform:translateX(420%) skewX(-20deg)}}
+.aurora,.sm,.wp,.pulse,#fx{transform:translateZ(0);backface-visibility:hidden}
+#panel{-webkit-backdrop-filter:none;backdrop-filter:none;background:rgba(10,7,30,.97)}
+/* age pop-up */
+.agegate{position:fixed;inset:0;z-index:50;align-items:center;justify-content:center;padding:20px;background:rgba(3,2,10,.82)}
+.agebox{width:100%;max-width:380px;padding:26px 22px 20px;border-radius:26px;text-align:center;background:linear-gradient(180deg,#1a1240,#0b0822);
+  border:1px solid rgba(255,255,255,.16);box-shadow:0 30px 80px -20px #000,0 0 60px -20px rgba(124,58,237,.8);animation:rise .35s cubic-bezier(.2,.8,.2,1)}
+.ageicon{width:64px;height:64px;margin:0 auto 12px;display:grid;place-items:center;border-radius:50%;font:900 20px var(--disp);color:#fff;background:linear-gradient(135deg,#e11d48,#7c3aed);box-shadow:0 0 30px rgba(225,29,72,.5)}
+.agebox h3{margin:0 0 8px;font:800 20px var(--ui);color:#fff}
+.agebox p{margin:0 0 18px;color:#cfc9f2;font-size:16px;line-height:1.45}
+.agebtns{display:flex;flex-direction:column;gap:10px}
+.agebtns button{flex:none;width:100%}
+.agebtns .go{height:56px;min-height:56px;margin:0;font-size:13px}
+.agebtns .ghost{height:52px;min-height:52px;display:block;border-radius:16px;border:1px solid rgba(255,255,255,.2);background:rgba(255,255,255,.06);color:#fff;font:800 13px var(--disp);letter-spacing:.14em;cursor:pointer}
+.agebox .agesmall{margin:14px 0 0;font-size:12px;color:#8c85b8}
 </style>
 </head>
 <body>
@@ -391,7 +421,7 @@ main{max-width:560px;padding:0 16px 120px}
     <div class="alts" id="alts"></div>
   </div></section>
 
-  <p class="note"><span id="rule">Only download videos you own or have permission to save.</span> Videos are deleted after a short time.<span id="contact"></span></p>
+  <p class="note"><span id="rule">Only download videos you own or have permission to save.</span> Reddit is not supported. Adult links ask for an age check. Videos are deleted after a short time.<span id="contact"></span></p>
   <p class="note" id="statsnote" style="display:none">Anonymous usage counts (site name only, never your links or personal data) are sent to the app owner.</p>
 </main>
 
@@ -417,6 +447,13 @@ main{max-width:560px;padding:0 16px 120px}
   </div>
 </div></div>
 
+<div id="age" class="agegate" role="dialog" aria-modal="true" aria-labelledby="agetitle" style="display:none"><div class="agebox">
+  <div class="ageicon">18+</div>
+  <h3 id="agetitle">Adult content warning</h3>
+  <p>This link looks like adult (18+) content.<br><b>Are you 18 years or older?</b></p>
+  <div class="agebtns"><button id="ageyes" class="go" type="button">Yes, I am 18+</button><button id="ageno" class="ghost" type="button">No</button></div>
+  <p class="agesmall">Continue only if you are 18 or older and it is legal where you live.</p>
+</div></div>
 <div id="lock"><div class="sys"><div class="in">
   <h1>PASSWORD</h1>
   <input id="pw" type="password" placeholder="Enter password" autocomplete="current-password">
@@ -514,6 +551,7 @@ async function pickAlt(id,n){
   }catch(e){say(e.message,true)}
   finally{go.disabled=false;$('bar').classList.remove('on')}
 }
+function askAdult(){return new Promise(res=>{const m=$('age');m.style.display='flex';const done=v=>{m.style.display='none';res(v)};$('ageyes').onclick=()=>done(true);$('ageno').onclick=()=>done(false)})}
 async function run(){
   const u=cleanUrl(url.value); if(!u){say('Paste a link first',true);return}
   if(u!==url.value)setUrl(u);
@@ -521,9 +559,19 @@ async function run(){
   let sec=0; const tick=()=>say('Getting the video… '+sec+'s (big videos can take a while)',false,true);
   tick(); timer=setInterval(()=>{sec++;tick()},1000);
   try{
-    const r=await fetch('/api/fetch',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({url:u,quality})});
+    const send=ok=>fetch('/api/fetch',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({url:u,quality,adult_ok:ok})});
+    const parse=async r=>{try{return await r.json()}catch(e){throw new Error(r.status===502||r.status===504?'The server is waking up or busy. Wait 30 seconds and try again.':'Server error ('+r.status+'). Try again.')}};
+    let ok18=false;try{ok18=sessionStorage.getItem('age18')==='1'}catch(e){}
+    let r=await send(ok18);
     if(r.status===401){$('lock').style.display='grid';say('');return}
-    let d={}; try{d=await r.json()}catch(e){throw new Error(r.status===502||r.status===504?'The server is waking up or busy. Wait 30 seconds and try again.':'Server error ('+r.status+'). Try again.')}
+    let d=await parse(r);
+    if(d.adult_required){                         // adult link: "Are you 18+ ?"
+      clearInterval(timer);say('');
+      if(!(await askAdult())){say('Cancelled. Adult links need the 18+ confirmation.',true);return}
+      try{sessionStorage.setItem('age18','1')}catch(e){}
+      sec=0;tick();timer=setInterval(()=>{sec++;tick()},1000);
+      r=await send(true);d=await parse(r);
+    }
     if(!r.ok) throw new Error(d.error||'Something went wrong');
     showRes(d); say(''); remember(d);
     $('res').scrollIntoView({behavior:'smooth'});
@@ -543,6 +591,14 @@ fetch('/api/status').then(r=>r.json()).then(s=>{
   $('eng').innerHTML='Engines on this device: ffmpeg '+ok(s.ffmpeg)+' · JavaScript '+ok(s.js)+(s.android?'':'');
   if(s.contact){const a=document.createElement('a');a.href='mailto:'+s.contact;a.textContent=s.contact;$('contact').append(' Contact / removal requests: ',a)}
 }).catch(()=>{});
+
+/* nothing on the page can be selected or copied (the link box and the video player still work) */
+(function(){
+  const ok=t=>t&&t.closest&&t.closest('input,textarea,video');
+  ['copy','cut','selectstart','dragstart'].forEach(ev=>document.addEventListener(ev,e=>{if(!ok(e.target))e.preventDefault()}));
+  document.addEventListener('contextmenu',e=>{if(!ok(e.target))e.preventDefault()});
+  document.addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&['c','x','a','u','s'].includes(e.key.toLowerCase())&&!ok(document.activeElement))e.preventDefault()});
+})();
 
 /* light that follows your finger / mouse on the glass cards */
 document.querySelectorAll('.sys>.in').forEach(el=>el.addEventListener('pointermove',e=>{const r=el.getBoundingClientRect();el.style.setProperty('--mx',(e.clientX-r.left)+'px');el.style.setProperty('--my',(e.clientY-r.top)+'px')}));

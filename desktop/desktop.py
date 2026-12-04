@@ -34,7 +34,7 @@ for c in (os.path.join(exe_dir, "browser.txt"), os.path.join(home, "browser.txt"
             pass
         break
 os.environ.update({"VCACHE": os.path.join(home, "cache"), "RATE_MAX": "100000", "MAX_JOBS": "3",
-                   "DESKTOP_IDLE_EXIT": "1800", "ERRORHUB_PLATFORM": "exe", "DATA_DIR": home, "BLOCKED_SITES": "none",
+                   "DESKTOP_IDLE_EXIT": "1800", "ERRORHUB_PLATFORM": "exe", "DATA_DIR": home,
                    "STATIC_DIR": res("static")})
 
 # the same port every time = the browser keeps your settings and background (they are stored per address)

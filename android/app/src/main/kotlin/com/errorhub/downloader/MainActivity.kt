@@ -112,6 +112,9 @@ class MainActivity : Activity() {
                 }
             }
         }
+        web.isLongClickable = false
+        web.setOnLongClickListener { true }          // no text selection on long press
+        web.isHapticFeedbackEnabled = false
         web.setDownloadListener { url, _, contentDisposition, mime, _ -> saveToDownloads(url, contentDisposition, mime) }
     }
 
@@ -208,12 +211,27 @@ class MainActivity : Activity() {
         }
     }
 
+    /** the real title of the video (also Bengali / Hindi / emoji ...): read the UTF-8 name the server sends */
+    private fun fileNameFrom(cd: String?, url: String, mime: String?): String {
+        if (!cd.isNullOrEmpty()) {
+            val m = Regex("filename\\*\\s*=\\s*([^']*)''([^;]+)", RegexOption.IGNORE_CASE).find(cd)
+            if (m != null) {
+                try {
+                    val charset = m.groupValues[1].ifEmpty { "UTF-8" }
+                    val n = java.net.URLDecoder.decode(m.groupValues[2].trim().replace("+", "%2B"), charset)
+                    if (n.isNotBlank()) return n.replace('/', '_')
+                } catch (e: Exception) { }
+            }
+        }
+        return URLUtil.guessFileName(url, cd, mime)
+    }
+
     private fun saveToDownloads(url: String, contentDisposition: String?, mime: String?) {
         thread {
             try {
                 val conn = URL(url).openConnection() as HttpURLConnection
                 val type = mime ?: conn.contentType ?: "video/mp4"
-                val name = URLUtil.guessFileName(url, contentDisposition ?: conn.getHeaderField("Content-Disposition"), type)
+                val name = fileNameFrom(contentDisposition ?: conn.getHeaderField("Content-Disposition"), url, type)
                 val values = ContentValues().apply {
                     put(MediaStore.Downloads.DISPLAY_NAME, name)
                     put(MediaStore.Downloads.MIME_TYPE, type)

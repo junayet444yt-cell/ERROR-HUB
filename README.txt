@@ -4,7 +4,7 @@ ERROR HUB DOWNLODER - public-ready version
 WHAT IT DOES
 Paste a video link -> the video appears and plays -> Download button saves it.
 Works with most sites (TikTok, Twitter/X (x.com and twitter.com links), embed players, direct .mp4/.m3u8 links ...).
-Instagram videos/reels work (add cookies, see below). Facebook, Instagram, TikTok and X work. YouTube and all other sites are allowed (BLOCKED_SITES defaults to none).
+Instagram videos/reels work (add cookies, see below). Facebook, Instagram, TikTok and X work. Reddit is blocked. Adult (18+) content is always blocked (adult sites, adult words and labels, age-limited videos, sensitive posts).
 Gear button (bottom right) > "Add background video" plays a video from your own device behind the page (not uploaded anywhere).
 Background: gear button (bottom right) = blur slider, darkness and floating embers.
 
@@ -25,7 +25,7 @@ MAX_JOBS         downloads at the same time, default 2
 MAX_CACHE_MB     total disk for saved videos, default 4500
 CONTACT_EMAIL    shown in the page footer (good for a public site)
 PROXY_URL        proxy for sites that block the server, e.g. socks5://user:pass@host:port
-BLOCKED_SITES   comma list of blocked sites, "none" = block nothing (add instagram.com to block it)
+BLOCKED_SITES   comma list of ADDITIONAL blocked sites (Reddit and adult sites are always blocked)
 COOKIES_B64      Instagram login cookies (base64 of cookies.txt) - or upload cookies.txt
 KEEPALIVE_URL    only if not on Render; Render fills it automatically
 USE_COOKIES      set to 1 to use cookies.txt (do NOT use your personal cookies on a public site)
@@ -144,19 +144,21 @@ Android: ffmpeg is downloaded from GitHub during the build; Settings shows wheth
 v40: new original "shadow aura" logo (app icon, web icon, Windows icon) and a dark aura background (drifting violet/blue smoke,
 breathing aura, rising shadow flames, ring + shadow motes where you tap).
 
+v42 - SAFE TO PUBLISH
+* Reddit (reddit.com, redd.it, v.redd.it) is blocked.
+* Adult (18+) content is always blocked, there is no switch to turn it off:
+  1) known adult websites, adult domain endings (.xxx .porn .adult .sex .sexy) and adult words in the link;
+  2) yt-dlp results are checked BEFORE downloading: age limit 18, adult words in title/description/tags;
+  3) unknown websites: the page is read first (the standard adult "RTA" label, adult rating tag, adult words in title/description);
+  4) X/Twitter posts flagged "sensitive" or with adult words; Facebook previews with adult words.
+* Limit: a filter cannot see inside a video. Adult videos on normal sites that carry no flag and no adult words can still pass.
 
-----------------------------------------------------------
-18+ AGE GATE (added)
-----------------------------------------------------------
-The web/PWA frontend now asks for date of birth before use. The server checks the
-age and stores only an age_verified session flag (the date of birth is not stored).
-Video fetch, alternate-video selection, extraction and media delivery are blocked
-server-side until the session is verified. Under-18 users are denied.
-
-IMPORTANT: This is a self-declared DOB age gate, not robust identity/age assurance
-or government-ID verification. If this service is publicly deployed, check the
-laws and platform rules for every country where it is available and use an
-appropriate compliant age-assurance provider if required. Do not host, link to,
-or distribute sexual content involving minors, non-consensual/intimate-image
-abuse, hidden-camera content, or material uploaded without rights/consent.
-Only download content when you have permission and the source permits it.
+v43
+* Adult (18+) links are no longer refused: the page asks "Are you 18 years or older?" (Yes / No). After "Yes" the download goes on.
+  "Yes" is remembered until the page/app is closed. Detection: adult websites and words in the link, 18 age limit, adult page labels/words,
+  sensitive X posts. Reddit stays blocked. This is only a self-declaration, not a real age check.
+* The saved file now has the real title of the video / audio, in any language. (Android: the app reads the UTF-8 name.)
+* Links can be pasted in any form: with or without https://, inside a sentence, direct .mp4/.mp3/.m3u8 links.
+* Nothing on the page can be selected or copied (also not by long press); the link box and the player still work.
+* Flicker fixes: no live blur behind moving layers, no repainting animations, calmer background.
+* 16 parallel parts per download (was 4).
