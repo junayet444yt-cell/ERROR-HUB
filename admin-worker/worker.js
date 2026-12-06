@@ -1,6 +1,8 @@
 /* ERROR HUB - usage stats + admin panel (Cloudflare Worker + D1 database).
    Receives anonymous counts from the apps (POST /t) and shows them on /admin (password protected).
-   Needed settings:  binding DB (D1) | secret ADMIN_PASSWORD | secret INGEST_KEY | optional TZ_OFFSET_HOURS (default 6) */
+   Needed settings:  binding DB (D1) | secret ADMIN_PASSWORD | secret INGEST_KEY | optional TZ_OFFSET_HOURS (default 6)
+   EMAIL VERIFICATION (the apps ask for it through /auth/start and /auth/verify) also needs:
+     secret BREVO_API_KEY (or RESEND_API_KEY) | variable MAIL_FROM (the sender address you verified at Brevo/Resend) | optional MAIL_FROM_NAME */
 
 const EVENTS = new Set(["hb", "open", "fetch_ok", "fetch_fail", "download"]);
 const PLATS = new Set(["exe", "apk", "web"]);
@@ -13,6 +15,9 @@ async function setup(db) {
     db.prepare("CREATE TABLE IF NOT EXISTS active (day TEXT, id TEXT, PRIMARY KEY (day, id))"),
     db.prepare("CREATE TABLE IF NOT EXISTS events (ts INTEGER, day TEXT, id TEXT, ev TEXT, plat TEXT, host TEXT, err TEXT)"),
     db.prepare("CREATE INDEX IF NOT EXISTS events_day ON events (day, ev)"),
+    db.prepare("CREATE TABLE IF NOT EXISTS auth_codes (email TEXT PRIMARY KEY, hash TEXT, exp INTEGER, tries INTEGER, last_sent INTEGER, hour TEXT, hour_n INTEGER)"),
+    db.prepare("CREATE TABLE IF NOT EXISTS auth_users (email TEXT PRIMARY KEY, first_verified INTEGER, last_verified INTEGER, n INTEGER)"),
+    db.prepare("CREATE TABLE IF NOT EXISTS auth_ip (ip TEXT, hour TEXT, n INTEGER, PRIMARY KEY (ip, hour))"),
   ]);
   ready = true;
 }
@@ -53,7 +58,7 @@ async function stats(env) {
   const one = async (sql, ...p) => (await db.prepare(sql).bind(...p).first()) || {};
   const all = async (sql, ...p) => (await db.prepare(sql).bind(...p).all()).results || [];
   const since30 = ago(29);
-  const [users, online, dauT, dauY, a7, a30, newToday, plat, series, evSeries, totals, hosts, fails, vers, recent] = await Promise.all([
+  const [users, online, dauT, dauY, a7, a30, newToday, plat, series, evSeries, totals, hosts, fails, vers, recent, verified, verifiedList] = await Promise.all([
     one("SELECT COUNT(*) c FROM users"),
     one("SELECT COUNT(*) c FROM users WHERE last_seen > ?", now - 15 * 60e3),
     one("SELECT COUNT(*) c FROM active WHERE day = ?", today),
@@ -69,9 +74,100 @@ async function stats(env) {
     all("SELECT err, COUNT(*) c FROM events WHERE ev = 'fetch_fail' AND day >= ? GROUP BY err ORDER BY c DESC LIMIT 10", since30),
     all("SELECT ver, COUNT(*) c FROM users GROUP BY ver ORDER BY c DESC LIMIT 8"),
     all("SELECT ts, ev, plat, host, err FROM events ORDER BY ts DESC LIMIT 25"),
+    one("SELECT COUNT(*) c FROM auth_users"),
+    all("SELECT email, last_verified, n FROM auth_users ORDER BY last_verified DESC LIMIT 30"),
   ]);
   return { today, tz: Number(env.TZ_OFFSET_HOURS ?? 6) || 0, users: users.c, online: online.c, dauToday: dauT.c, dauYesterday: dauY.c, active7: a7.c, active30: a30.c,
-           newToday: newToday.c, plat, series, evSeries, totals, hosts, fails, vers, recent };
+           newToday: newToday.c, plat, series, evSeries, totals, hosts, fails, vers, recent, verified: verified.c, verifiedList };
+}
+
+// ---------------- e-mail verification (6-digit code sent by e-mail) ----------------
+const enc = new TextEncoder();
+const hex = buf => [...new Uint8Array(buf)].map(x => x.toString(16).padStart(2, "0")).join("");
+const sha256 = async s => hex(await crypto.subtle.digest("SHA-256", enc.encode(s)));
+async function hmacHex(key, msg) {
+  const k = await crypto.subtle.importKey("raw", enc.encode(key), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  return hex(await crypto.subtle.sign("HMAC", k, enc.encode(msg)));
+}
+const EMAIL_RE = /^[^\s@|]{1,64}@[^\s@|]{1,190}\.[^\s@|]{2,}$/;
+const jres = (o, status = 200) => new Response(JSON.stringify(o), { status, headers: { "content-type": "application/json", "cache-control": "no-store" } });
+async function readJson(request) {
+  const raw = await request.text();
+  if (raw.length > 2048) return null;
+  try { return JSON.parse(raw); } catch { return null; }
+}
+
+async function sendMail(env, to, code) {
+  const subject = code + " is your ERROR HUB verification code";
+  const text = "Your ERROR HUB verification code is " + code + "\n\nIt works for 10 minutes. If you did not ask for it, you can ignore this email.";
+  const html = "<div style=\"font-family:system-ui,Arial,sans-serif;font-size:16px;color:#111\"><p>Your ERROR HUB verification code is</p>" +
+    "<p style=\"font-size:34px;letter-spacing:8px;font-weight:700;margin:8px 0\">" + code + "</p>" +
+    "<p>It works for 10 minutes. If you did not ask for it, you can ignore this email.</p></div>";
+  const name = env.MAIL_FROM_NAME || "ERROR HUB";
+  try {
+    if (env.BREVO_API_KEY) {
+      const r = await fetch("https://api.brevo.com/v3/smtp/email", { method: "POST",
+        headers: { "api-key": env.BREVO_API_KEY, "content-type": "application/json", accept: "application/json" },
+        body: JSON.stringify({ sender: { name, email: env.MAIL_FROM }, to: [{ email: to }], subject, textContent: text, htmlContent: html }) });
+      if (!r.ok) return { ok: false, err: "mail service answered " + r.status + " " + (await r.text()).slice(0, 140) };
+      return { ok: true };
+    }
+    const r = await fetch("https://api.resend.com/emails", { method: "POST",
+      headers: { authorization: "Bearer " + env.RESEND_API_KEY, "content-type": "application/json" },
+      body: JSON.stringify({ from: name + " <" + env.MAIL_FROM + ">", to: [to], subject, text, html }) });
+    if (!r.ok) return { ok: false, err: "mail service answered " + r.status + " " + (await r.text()).slice(0, 140) };
+    return { ok: true };
+  } catch (e) { return { ok: false, err: String(e.message || e).slice(0, 100) }; }
+}
+
+async function authStart(request, env) {
+  const b = await readJson(request);
+  if (!b) return jres({ error: "bad request" }, 400);
+  if (!env.INGEST_KEY || !same(b.k || "", env.INGEST_KEY)) return jres({ error: "not allowed" }, 403);
+  const email = String(b.email || "").trim().toLowerCase();
+  if (email.length > 254 || !EMAIL_RE.test(email)) return jres({ error: "Enter a valid email address." }, 400);
+  if (!(env.BREVO_API_KEY || env.RESEND_API_KEY) || !env.MAIL_FROM) return jres({ error: "Email sending is not set up on the server yet." }, 503);
+  await setup(env.DB);
+  const db = env.DB, now = Date.now(), hour = new Date(now).toISOString().slice(0, 13), ip = request.headers.get("cf-connecting-ip") || "?";
+  const ipRow = await db.prepare("SELECT n FROM auth_ip WHERE ip = ?1 AND hour = ?2").bind(ip, hour).first();
+  if (ipRow && ipRow.n >= 12) return jres({ error: "Too many requests. Please try again later." }, 429);
+  const row = await db.prepare("SELECT last_sent, hour, hour_n FROM auth_codes WHERE email = ?1").bind(email).first();
+  if (row && now - row.last_sent < 45000) return jres({ error: "Please wait a little before asking for another code." }, 429);
+  const hn = row && row.hour === hour ? row.hour_n : 0;
+  if (hn >= 6) return jres({ error: "Too many codes for this email. Try again in an hour." }, 429);
+  const code = String(crypto.getRandomValues(new Uint32Array(1))[0] % 1000000).padStart(6, "0");
+  const hash = await sha256(code + "|" + email + "|" + env.INGEST_KEY);
+  await db.batch([
+    db.prepare("INSERT INTO auth_codes (email, hash, exp, tries, last_sent, hour, hour_n) VALUES (?1, ?2, ?3, 0, ?4, ?5, ?6) ON CONFLICT(email) DO UPDATE SET hash = ?2, exp = ?3, tries = 0, last_sent = ?4, hour = ?5, hour_n = ?6").bind(email, hash, now + 10 * 60e3, now, hour, hn + 1),
+    db.prepare("INSERT INTO auth_ip (ip, hour, n) VALUES (?1, ?2, 1) ON CONFLICT(ip, hour) DO UPDATE SET n = n + 1").bind(ip, hour),
+  ]);
+  const sent = await sendMail(env, email, code);
+  if (!sent.ok) return jres({ error: "Could not send the email: " + sent.err }, 502);
+  return jres({ ok: true });
+}
+
+async function authVerify(request, env) {
+  const b = await readJson(request);
+  if (!b) return jres({ error: "bad request" }, 400);
+  if (!env.INGEST_KEY || !same(b.k || "", env.INGEST_KEY)) return jres({ error: "not allowed" }, 403);
+  const email = String(b.email || "").trim().toLowerCase(), code = String(b.code || "").trim();
+  if (!EMAIL_RE.test(email) || !/^\d{6}$/.test(code)) return jres({ error: "Enter the 6-digit code." }, 400);
+  await setup(env.DB);
+  const db = env.DB, now = Date.now();
+  const row = await db.prepare("SELECT hash, exp, tries FROM auth_codes WHERE email = ?1").bind(email).first();
+  if (!row || now > row.exp) return jres({ error: "This code has expired. Ask for a new one." }, 400);
+  if (row.tries >= 5) return jres({ error: "Too many wrong tries. Ask for a new code." }, 429);
+  if (!same(await sha256(code + "|" + email + "|" + env.INGEST_KEY), row.hash)) {
+    await db.prepare("UPDATE auth_codes SET tries = tries + 1 WHERE email = ?1").bind(email).run();
+    return jres({ error: "Wrong code. Check the email and try again." }, 400);
+  }
+  const exp = now + 30 * 864e5;
+  await db.batch([
+    db.prepare("UPDATE auth_codes SET exp = 0 WHERE email = ?1").bind(email),
+    db.prepare("INSERT INTO auth_users (email, first_verified, last_verified, n) VALUES (?1, ?2, ?2, 1) ON CONFLICT(email) DO UPDATE SET last_verified = ?2, n = n + 1").bind(email, now),
+  ]);
+  const token = email + "|" + exp + "|" + await hmacHex(env.INGEST_KEY, email + "|" + exp);
+  return jres({ ok: true, token, email });
 }
 
 export default {
@@ -79,6 +175,8 @@ export default {
     const u = new URL(request.url);
     try {
       if (u.pathname === "/t" && request.method === "POST") return await ingest(request, env);
+      if (u.pathname === "/auth/start" && request.method === "POST") return await authStart(request, env);
+      if (u.pathname === "/auth/verify" && request.method === "POST") return await authVerify(request, env);
       if (u.pathname === "/admin") return new Response(PAGE, { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store",
           "content-security-policy": "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'" } });
       if (u.pathname === "/admin/api") {
@@ -125,6 +223,7 @@ async function load(){
   const tot={};d.totals.forEach(x=>tot[x.ev]=x.c);const o=$('out');o.textContent='';
   o.append(cards([[d.online,'online now (15 min)'],[d.dauToday,'active today'],[d.dauYesterday,'active yesterday'],[d.active7,'active 7 days'],[d.active30,'active 30 days'],[d.users,'total installs'],[d.newToday,'new today'],
     [tot.download||0,'downloads saved (all time)'],[tot.fetch_ok||0,'videos fetched OK'],[tot.fetch_fail||0,'fetch failed']]));
+  o.append(cards([[d.verified||0,'verified emails']]));
   const days=[];for(let i=29;i>=0;i--){days.push(new Date(Date.parse(d.today+'T12:00:00Z')-i*864e5).toISOString().slice(0,10))}
   const act={},dl={},ok={},fl={};d.series.forEach(x=>act[x.day]=x.c);d.evSeries.forEach(x=>{({download:dl,fetch_ok:ok,fetch_fail:fl})[x.ev][x.day]=x.c});
   o.append(bars(days,act,'Active users per day (30 days)'),bars(days,dl,'Downloads saved per day'),bars(days,ok,'Videos fetched per day'));
@@ -133,7 +232,8 @@ async function load(){
   o.append(el('h2','','Sites (30 days)'),table(['Site','Fetched OK','Failed','Saved'],d.hosts.map(x=>[x.host,{t:x.ok,c:'ok'},{t:x.fail,c:x.fail?'bad':''},x.dl])));
   o.append(el('h2','','Why fetches fail (30 days)'),table(['Reason','Count'],d.fails.map(x=>[x.err||'other',x.c])));
   o.append(el('h2','','Latest events'),table(['When','Event','Platform','Site','Note'],d.recent.map(x=>[ago(x.ts)+' ago',x.ev,x.plat,x.host,x.err])));
-  o.append(el('p','sm','Day boundary: UTC'+(d.tz>=0?'+':'')+d.tz+'. Anonymous data only: random install id, site name, counts. Refreshes every 30 s.'));
+  o.append(el('h2','','Verified emails (latest 30)'),table(['Email','Last verified','Times'],(d.verifiedList||[]).map(x=>[x.email,ago(x.last_verified)+' ago',x.n])));
+  o.append(el('p','sm','Day boundary: UTC'+(d.tz>=0?'+':'')+d.tz+'. Usage counts are anonymous (random install id, site name). Verified emails are the addresses people typed to get the code. Refreshes every 30 s.'));
 }
 function start(){if(!pw)return;load();clearInterval(timer);timer=setInterval(load,30000)}
 $('go').onclick=()=>{pw=$('pw').value;start()};$('pw').addEventListener('keydown',e=>{if(e.key==='Enter'){pw=$('pw').value;start()}});start();

@@ -366,6 +366,14 @@ img,a,svg,video{-webkit-user-drag:none}
 .agebtns .go{height:56px;min-height:56px;margin:0;font-size:13px}
 .agebtns .ghost{height:52px;min-height:52px;display:block;border-radius:16px;border:1px solid rgba(255,255,255,.2);background:rgba(255,255,255,.06);color:#fff;font:800 13px var(--disp);letter-spacing:.14em;cursor:pointer}
 .agebox .agesmall{margin:14px 0 0;font-size:12px;color:#8c85b8}
+
+/* e-mail gate */
+.mailfield{width:100%;height:58px;margin:0 0 6px;padding:0 16px;border-radius:16px;border:1px solid rgba(255,255,255,.18);background:rgba(5,4,18,.8);color:#fff;font:600 18px var(--ui);text-align:center;outline:none;-webkit-user-select:text!important;user-select:text!important}
+.mailfield:focus{border-color:var(--violet);box-shadow:0 0 0 4px rgba(124,58,237,.25)}
+#codein{letter-spacing:.5em;font-size:24px}
+#codein::placeholder{letter-spacing:0;font-size:16px;font-weight:600}
+.mailerr{min-height:22px;margin:4px 0 12px!important;color:#fb7185!important;font-size:14px!important}
+#mail .ageicon{font-size:30px;background:linear-gradient(135deg,#4f46e5,#0ea5e9)}
 </style>
 </head>
 <body>
@@ -438,6 +446,7 @@ img,a,svg,video{-webkit-user-drag:none}
   <div class="row"><span>Background video sound</span><input id="snd" type="checkbox"></div>
   <div class="row"><span>Floating shadow sparks</span><input id="emb" type="checkbox" checked></div>
   <div class="btns" style="margin-top:14px"><button class="pbtn" id="norm" type="button">Reset</button></div>
+  <div class="row" id="whoRow" style="display:none;margin-top:14px"><span id="who" style="word-break:break-all"></span><button class="pbtn" id="signout" type="button">Sign out</button></div>
   <p class="eng" id="eng"></p>
   <div id="acct" style="display:none">
     <p class="cap" style="margin-top:20px">Login (fixes blocked or login-only videos)</p>
@@ -447,6 +456,19 @@ img,a,svg,video{-webkit-user-drag:none}
   </div>
 </div></div>
 
+<div id="mail" class="agegate" role="dialog" aria-modal="true" aria-labelledby="mailtitle" style="display:none"><div class="agebox">
+  <div class="ageicon">@</div>
+  <h3 id="mailtitle">Verify your email</h3>
+  <p id="mailtext">Enter your email address. We send you a 6-digit code.</p>
+  <input id="mailin" class="mailfield" type="email" inputmode="email" autocomplete="email" autocapitalize="off" spellcheck="false" placeholder="you@example.com">
+  <input id="codein" class="mailfield" type="text" inputmode="numeric" maxlength="6" autocomplete="one-time-code" placeholder="6-digit code" style="display:none">
+  <p id="mailerr" class="mailerr" role="alert"></p>
+  <div class="agebtns">
+    <button id="mailgo" class="go" type="button">Send code</button>
+    <button id="mailagain" class="ghost" type="button" style="display:none">Send code again</button>
+    <button id="mailback" class="ghost" type="button" style="display:none">Change email</button>
+  </div>
+</div></div>
 <div id="age" class="agegate" role="dialog" aria-modal="true" aria-labelledby="agetitle" style="display:none"><div class="agebox">
   <div class="ageicon">18+</div>
   <h3 id="agetitle">Adult content warning</h3>
@@ -543,13 +565,68 @@ function remember(d){store.set('evdLast',JSON.stringify({id:d.id,title:d.title,t
 async function pickAlt(id,n){
   closeVideo();go.disabled=true;$('bar').classList.add('on');say('Getting that video…',false,true);
   try{
-    const r=await fetch('/api/alt',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id,n})});
+    const r=await fetch('/api/alt',{method:'POST',headers:{'Content-Type':'application/json',...authH()},body:JSON.stringify({id,n})});
     let d={};try{d=await r.json()}catch(e){throw new Error('Something went wrong')}
     if(!r.ok)throw new Error(d.error||'Something went wrong');
     showRes(d);say('');remember(d);
     $('res').scrollIntoView({behavior:'smooth'});
   }catch(e){say(e.message,true)}
   finally{go.disabled=false;$('bar').classList.remove('on')}
+}
+/* ---------- e-mail verification ---------- */
+let authTok='';try{authTok=localStorage.getItem('evAuth')||''}catch(e){}
+const authH=()=>authTok?{'X-Auth':authTok}:{};
+let mailStep=1,mailAddr='',resendT=0,resendI=0;
+const mailErr=t=>{$('mailerr').textContent=t||''};
+function mailStep1(){mailStep=1;$('mailin').style.display='block';$('codein').style.display='none';$('codein').value='';$('mailgo').textContent='Send code';$('mailagain').style.display='none';$('mailback').style.display='none';$('mailtext').textContent='Enter your email address. We send you a 6-digit code.';mailErr('')}
+function openMail(){mailStep1();$('mail').style.display='flex';setTimeout(()=>$('mailin').focus(),150)}
+function startResend(){clearInterval(resendI);resendT=45;const b=$('mailagain');b.disabled=true;const tick=()=>{if(resendT<=0){clearInterval(resendI);b.disabled=false;b.textContent='Send code again';return}b.textContent='Send again in '+resendT+'s';resendT--};tick();resendI=setInterval(tick,1000)}
+async function sendCode(em){
+  mailErr('');$('mailgo').disabled=true;
+  try{
+    const r=await fetch('/api/auth/start',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email:em})});
+    let d={};try{d=await r.json()}catch(e){}
+    if(!r.ok)throw new Error(d.error||'Could not send the code. Try again.');
+    mailAddr=em.toLowerCase();mailStep=2;
+    $('mailin').style.display='none';$('codein').style.display='block';
+    $('mailtext').textContent='We sent a 6-digit code to '+mailAddr+'. It works for 10 minutes. Check Spam too.';
+    $('mailgo').textContent='Verify';$('mailagain').style.display='block';$('mailback').style.display='block';
+    startResend();setTimeout(()=>$('codein').focus(),100);
+  }catch(e){mailErr(e.message)}
+  $('mailgo').disabled=false;
+}
+$('mailgo').onclick=async()=>{
+  mailErr('');
+  if(mailStep===1){
+    const em=$('mailin').value.trim();
+    if(!/^\S+@\S+\.\S+$/.test(em)){mailErr('Enter a valid email address.');return}
+    await sendCode(em);
+  }else{
+    const code=$('codein').value.trim();
+    if(!/^\d{6}$/.test(code)){mailErr('Enter the 6-digit code.');return}
+    $('mailgo').disabled=true;
+    try{
+      const r=await fetch('/api/auth/verify',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email:mailAddr,code})});
+      let d={};try{d=await r.json()}catch(e){}
+      if(!r.ok||!d.token)throw new Error(d.error||'Could not verify the code.');
+      authTok=d.token;try{localStorage.setItem('evAuth',authTok)}catch(e){}
+      $('mail').style.display='none';say('Email verified. You can download now.');checkAuth();
+    }catch(e){mailErr(e.message)}
+    $('mailgo').disabled=false;
+  }
+};
+$('mailagain').onclick=()=>sendCode(mailAddr);
+$('mailback').onclick=mailStep1;
+$('mailin').addEventListener('keydown',e=>{if(e.key==='Enter')$('mailgo').click()});
+$('codein').addEventListener('keydown',e=>{if(e.key==='Enter')$('mailgo').click()});
+$('signout').onclick=()=>{authTok='';try{localStorage.removeItem('evAuth')}catch(e){}panelShow(false);openMail()};
+async function checkAuth(){
+  try{
+    const r=await fetch('/api/auth/status',{headers:authH()});const d=await r.json();
+    if(d.required&&!d.ok){authTok='';try{localStorage.removeItem('evAuth')}catch(e){}openMail()}
+    else $('mail').style.display='none';
+    $('whoRow').style.display=(d.required&&d.ok)?'flex':'none';$('who').textContent=d.email||'';
+  }catch(e){}
 }
 function askAdult(){return new Promise(res=>{const m=$('age');m.style.display='flex';const done=v=>{m.style.display='none';res(v)};$('ageyes').onclick=()=>done(true);$('ageno').onclick=()=>done(false)})}
 async function run(){
@@ -559,12 +636,13 @@ async function run(){
   let sec=0; const tick=()=>say('Getting the video… '+sec+'s (big videos can take a while)',false,true);
   tick(); timer=setInterval(()=>{sec++;tick()},1000);
   try{
-    const send=ok=>fetch('/api/fetch',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({url:u,quality,adult_ok:ok})});
+    const send=ok=>fetch('/api/fetch',{method:'POST',headers:{'Content-Type':'application/json',...authH()},body:JSON.stringify({url:u,quality,adult_ok:ok})});
     const parse=async r=>{try{return await r.json()}catch(e){throw new Error(r.status===502||r.status===504?'The server is waking up or busy. Wait 30 seconds and try again.':'Server error ('+r.status+'). Try again.')}};
     let ok18=false;try{ok18=sessionStorage.getItem('age18')==='1'}catch(e){}
     let r=await send(ok18);
     if(r.status===401){$('lock').style.display='grid';say('');return}
     let d=await parse(r);
+    if(d.auth_required){clearInterval(timer);say('');openMail();return}
     if(d.adult_required){                         // adult link: "Are you 18+ ?"
       clearInterval(timer);say('');
       if(!(await askAdult())){say('Cancelled. Adult links need the 18+ confirmation.',true);return}
@@ -584,6 +662,7 @@ async function login(){
   if(r.ok){$('lock').style.display='none'}else{$('lerr').textContent='Wrong password'}
 }
 $('lgo').onclick=login; $('pw').addEventListener('keydown',e=>{if(e.key==='Enter')login()});
+checkAuth();
 fetch('/api/status').then(r=>r.json()).then(s=>{
   if(s.need&&!s.ok)$('lock').style.display='grid';
   if(s.stats)$('statsnote').style.display='';

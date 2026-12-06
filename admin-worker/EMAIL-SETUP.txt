@@ -1,0 +1,26 @@
+EMAIL VERIFICATION - one-time setup (about 10 minutes, free)
+=============================================================
+How it works: the app asks for an email address, your Cloudflare Worker sends a 6-digit code to it, the person types the code,
+and the app unlocks for 30 days on that device. The email password/API key stays inside the Worker, never in the app.
+
+If you do NOT do this setup, the app simply has no email screen (it never locks you out).
+
+1) Brevo (free: 300 emails a day)
+   - Make an account at brevo.com.
+   - Senders, domains & dedicated IPs > Senders > Add a sender: use your own email (for example your Gmail). Brevo sends you a
+     message: click the link to verify the sender.
+   - SMTP & API > API keys > Generate a new API key. Copy it.
+2) Cloudflare Worker (the same Worker as the admin panel; paste the new admin-worker/worker.js and Deploy)
+   - Settings > Variables and secrets:
+       BREVO_API_KEY   (Secret)   = the API key from step 1
+       MAIL_FROM       (Text)     = the sender email you verified in Brevo
+       MAIL_FROM_NAME  (Text, optional) = ERROR HUB
+   - INGEST_KEY and the D1 database are the same as before.
+3) The apps must know the Worker address. In GitHub: Settings > Secrets and variables > Actions > Secrets:
+       TELEMETRY_URL = your Worker address (https://....workers.dev, without /admin)
+       TELEMETRY_KEY = the same INGEST_KEY
+   Then build the apps again (Run workflow with a new release name).
+4) Test: open the app, type your email, check the inbox (and Spam), type the code.
+
+Admin panel > "Verified emails" shows who verified. Those are personal data: keep them private and tell your users.
+To switch the email screen off in an app/server: set EMAIL_VERIFY=0.

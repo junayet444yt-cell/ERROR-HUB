@@ -162,3 +162,9 @@ v43
 * Nothing on the page can be selected or copied (also not by long press); the link box and the player still work.
 * Flicker fixes: no live blur behind moving layers, no repainting animations, calmer background.
 * 16 parallel parts per download (was 4).
+
+v44 - EMAIL VERIFICATION
+* The apps (web, Windows, Android) ask for an email address, send a 6-digit code (valid 10 minutes) and unlock for 30 days.
+* It needs the Cloudflare Worker + Brevo/Resend: see admin-worker/EMAIL-SETUP.txt. Without that setup there is no email screen.
+* Limits: 1 code per 45 s per email, 6 per hour per email, 12 per hour per IP, 5 wrong tries per code.
+* Settings (gear) shows the verified email and a Sign out button.

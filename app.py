@@ -321,6 +321,59 @@ def _tel_conf():
 TEL_URL, TEL_KEY = _tel_conf()
 
 
+def _worker_conf():
+    """Address + key of the ERROR HUB Worker (same settings as the stats). E-mail verification uses it to send the code,
+    it does NOT depend on the stats opt-out."""
+    url, key = os.environ.get("TELEMETRY_URL", ""), os.environ.get("TELEMETRY_KEY", "")
+    if not url:
+        try:
+            with open(os.path.join(app.static_folder, "telemetry.json"), encoding="utf-8") as f:
+                c = json.load(f)
+            url, key = str(c.get("url", "")), str(c.get("key", ""))
+        except Exception:
+            pass
+    url = url.strip().rstrip("/")
+    return (url, key.strip()) if url.startswith(("https://", "http://127.0.0.1")) and key.strip() else ("", "")
+
+
+AUTH_URL, AUTH_KEY = _worker_conf()
+AUTH_ON = bool(AUTH_URL and AUTH_KEY) and os.environ.get("EMAIL_VERIFY", "1") != "0"   # no Worker set up = no e-mail gate
+
+
+def auth_email():
+    """The verified e-mail of this request (from the signed token the page sends), or None."""
+    tok = request.headers.get("X-Auth", "")
+    try:
+        email, exp, sig = tok.rsplit("|", 2)
+        if int(exp) < time.time() * 1000:
+            return None
+        good = hmac.new(AUTH_KEY.encode(), (email + "|" + exp).encode(), hashlib.sha256).hexdigest()
+        return email if hmac.compare_digest(good, sig) else None
+    except Exception:
+        return None
+
+
+def auth_ok():
+    return (not AUTH_ON) or bool(auth_email())
+
+
+def _worker_post(path, payload):
+    import urllib.request, urllib.error
+    payload = dict(payload, k=AUTH_KEY)
+    req = urllib.request.Request(AUTH_URL + path, data=json.dumps(payload).encode(),
+                                 headers={"Content-Type": "application/json", "User-Agent": "errorhub"})
+    try:
+        with urllib.request.urlopen(req, timeout=20) as r:
+            return r.status, json.loads(r.read().decode() or "{}")
+    except urllib.error.HTTPError as e:
+        try:
+            return e.code, json.loads(e.read().decode() or "{}")
+        except Exception:
+            return e.code, {"error": "The verification server answered with an error (%d)." % e.code}
+    except Exception:
+        return 502, {"error": "Could not reach the verification server. Check your internet and try again."}
+
+
 def _install_id():
     p = os.path.join(DATA_DIR, "install_id")
     try:
@@ -802,7 +855,7 @@ def on_error(e):
 @app.route("/api/status")
 def status():
     return jsonify(need=bool(PASSWORD), ok=bool(session.get("ok")) or not PASSWORD, contact=CONTACT,
-                   blocked=BLOCKED_NAMES, max_mb=MAX_MB, ffmpeg=bool(shutil.which("ffmpeg")),
+                   blocked=BLOCKED_NAMES, max_mb=MAX_MB, email_required=AUTH_ON, ffmpeg=bool(shutil.which("ffmpeg")),
                    js=bool(os.environ.get("QJS_PATH") or shutil.which("deno") or shutil.which("node")), stats=bool(TEL_URL))
 
 
@@ -856,9 +909,38 @@ def reply(vid, info, alts, host="", quality=""):
                    height=None if is_audio else info.get("height"), ext=ext, audio=is_audio, asked=quality)
 
 
+@app.route("/api/auth/status")
+def auth_status():
+    return jsonify(required=AUTH_ON, ok=auth_ok(), email=auth_email() or "")
+
+
+@app.route("/api/auth/start", methods=["POST"])
+def auth_start():
+    if not AUTH_ON:
+        return jsonify(error="E-mail verification is not turned on."), 400
+    if not rate_ok("auth"):
+        return jsonify(error="Too many requests. Please wait a few minutes."), 429
+    body = request.get_json(silent=True) or {}
+    code, d = _worker_post("/auth/start", {"email": str(body.get("email") or "")[:254]})
+    return jsonify(d), code
+
+
+@app.route("/api/auth/verify", methods=["POST"])
+def auth_verify():
+    if not AUTH_ON:
+        return jsonify(error="E-mail verification is not turned on."), 400
+    if not rate_ok("auth"):
+        return jsonify(error="Too many requests. Please wait a few minutes."), 429
+    body = request.get_json(silent=True) or {}
+    code, d = _worker_post("/auth/verify", {"email": str(body.get("email") or "")[:254], "code": str(body.get("code") or "")[:12]})
+    return jsonify(d), code
+
+
 @app.route("/api/alt", methods=["POST"])
 @need_auth
 def alt():
+    if not auth_ok():
+        return jsonify(error="Please verify your email first.", auth_required=True), 403
     body = request.get_json(silent=True) or {}
     item = files.get(str(body.get("id") or ""))
     try:
@@ -983,6 +1065,8 @@ def fix_reddit_url(url):
 @app.route("/api/extract", methods=["POST"])
 @need_auth
 def fetch():
+    if not auth_ok():
+        return jsonify(error="Please verify your email first.", auth_required=True), 403
     body = request.get_json(silent=True) or {}
     _ctx.adult_ok = bool(body.get("adult_ok"))
     url = str(body.get("url") or "").strip()
