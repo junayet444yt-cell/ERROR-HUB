@@ -374,6 +374,71 @@ img,a,svg,video{-webkit-user-drag:none}
 #codein::placeholder{letter-spacing:0;font-size:16px;font-weight:600}
 .mailerr{min-height:22px;margin:4px 0 12px!important;color:#fb7185!important;font-size:14px!important}
 #mail .ageicon{font-size:30px;background:linear-gradient(135deg,#4f46e5,#0ea5e9)}
+
+/* ===================== v44: premium download workspace polish ===================== */
+:root{
+  --pink:#8b5cf6;--orange:#38bdf8;--cyan:#67e8f9;--violet:#7c3aed;
+  --ui: "Chakra Petch",system-ui,sans-serif;
+}
+body{font-family:var(--ui);letter-spacing:.01em}
+main{max-width:860px;padding:clamp(18px,4vw,38px) 16px 92px}
+.top{gap:14px;margin-bottom:20px;align-items:center}
+.logo{width:52px;height:52px;border-radius:17px;object-fit:cover;flex:none}
+.brand .a{letter-spacing:.055em}
+.brand .b{letter-spacing:.16em}
+.hero{margin:clamp(18px,4vw,34px) 0 18px}
+.hero h2{letter-spacing:.035em;line-height:1.08}
+.hero p,.sub{max-width:62ch;line-height:1.55}
+#card,.sys{border-radius:26px}
+.sys{padding:1px}
+.sys>.in{border-radius:25px;padding:clamp(16px,3.5vw,25px)}
+#url{min-height:58px;font-size:16px;letter-spacing:.015em}
+.go{min-height:56px;border-radius:16px;font-size:15px;letter-spacing:.12em}
+.go:disabled{filter:saturate(.65)}
+.chip{min-height:40px;padding:8px 14px;border-radius:999px;border:1px solid rgba(190,180,255,.17);background:rgba(255,255,255,.045);color:#e8e7ff;font:700 13px var(--ui);transition:transform .18s,border-color .18s,background .18s}
+.chip:hover{transform:translateY(-1px);border-color:rgba(125,211,252,.55)}
+.chip[aria-checked=true]{border-color:transparent;color:#fff}
+#msg{padding:10px 12px;border-radius:12px;line-height:1.5}
+#msg:not(:empty){background:rgba(255,255,255,.045);border:1px solid rgba(255,255,255,.07)}
+#bar,.bar{height:4px;border-radius:99px;background:rgba(255,255,255,.09);overflow:hidden}
+#res{border-radius:24px;border:1px solid rgba(167,139,250,.24);background:linear-gradient(155deg,rgba(20,16,48,.96),rgba(5,8,22,.98));box-shadow:0 24px 70px rgba(0,0,0,.48),0 0 45px rgba(99,102,241,.12)}
+#res video{width:100%;max-height:min(68vh,620px);object-fit:contain;background:#03040b}
+#res .info{padding:18px;gap:12px}
+#ttl{font-size:clamp(17px,3vw,21px);line-height:1.4;overflow-wrap:anywhere}
+#meta{display:flex;flex-wrap:wrap;gap:7px;width:100%}
+.tag{padding:6px 10px;border-radius:999px;background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.09);color:#dbeafe;font:700 11px var(--ui);letter-spacing:.08em}
+#dl,.dl{min-height:48px;display:inline-flex;align-items:center;justify-content:center;gap:9px;padding:12px 20px;border-radius:14px;font:800 13px var(--ui);letter-spacing:.1em;text-transform:uppercase}
+#cls,.close{min-height:46px;border-radius:14px;font:700 13px var(--ui);letter-spacing:.08em}
+.alts{line-height:1.6}
+.alts button{min-height:34px}
+#gear{width:50px;height:50px;border-radius:17px}
+#panel{border-radius:22px;border-color:rgba(167,139,250,.25)}
+#panel h3{font-family:var(--ui);font-weight:800;letter-spacing:.1em;text-transform:uppercase}
+#panel button,#panel input{accent-color:#8b5cf6}
+.note{max-width:760px;margin:30px auto 0;color:#aaa6c7}
+.mailfield{border-radius:15px}
+.agebox{border:1px solid rgba(167,139,250,.3)}
+button,a,input{touch-action:manipulation}
+button:focus-visible,a:focus-visible,input:focus-visible{outline:2px solid #67e8f9;outline-offset:3px}
+@media(max-width:560px){
+  main{padding:16px 12px 88px}
+  .top{gap:9px;align-items:center}
+  .logo{width:42px;height:42px;border-radius:14px}
+  .brand .a{font-size:clamp(24px,7vw,36px)}
+  .brand .b{font-size:clamp(11px,3vw,15px);letter-spacing:.12em}
+  .social{gap:5px}
+  .social a{font-size:11px;padding:6px 9px}
+  .sys>.in{padding:15px}
+  #url{min-height:54px;font-size:15px}
+  .go{width:100%;min-height:54px}
+  #res .info{padding:14px}
+  #dl{width:100%}
+  #cls{flex:1}
+}
+@media(prefers-reduced-motion:reduce){
+  *,*::before,*::after{scroll-behavior:auto!important;animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}
+}
+
 </style>
 </head>
 <body>
