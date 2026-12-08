@@ -1,14 +1,14 @@
 {
   "id": "/",
-  "name": "ERROR HUB DOWNLODER",
-  "short_name": "ERROR HUB",
+  "name": "ERROR Video Downloader",
+  "short_name": "ERROR Video",
   "description": "Paste a video link, play it and download it.",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
   "orientation": "any",
-  "background_color": "#0d0206",
-  "theme_color": "#0d0206",
+  "background_color": "#050611",
+  "theme_color": "#050611",
   "icons": [
     {
       "src": "/icons/icon-192.png",

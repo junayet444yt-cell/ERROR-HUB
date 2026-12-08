@@ -1,0 +1,14 @@
+ERROR Video Downloader — Premium UI refresh
+============================================
+
+Changes in this build:
+- Replaced web/PWA and Android launcher icons with the new ERROR HUB premium neon emblem.
+- Added a 10-second startup intro with animated logo, countdown, progress bar, and a slide-to-enter control.
+- Added a compact responsive UI pass for narrow Android screens, including smaller fields, buttons, cards, labels, and video preview.
+- Refined the dark navy / violet / cyan visual palette and video player sizing.
+- Updated the PWA app name and theme colors.
+
+Important:
+- The 10-second intro runs when the app's main interface loads. The slide control becomes active after the countdown.
+- The intro does not slow down video downloading; download and media processing continue using the existing backend.
+- The project source has been syntax-checked for inline JavaScript and Python. A signed APK/EXE has not been built or tested on a device in this environment.

@@ -7,7 +7,7 @@
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" type="image/png" href="/icons/icon-192.png">
 <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
-<title>ERROR HUB DOWNLODER</title>
+<title>ERROR Video Downloader</title>
 <style>
 @font-face{font-family:Orbitron;src:url(/static/fonts/orbitron-latin-wght-normal.woff2) format("woff2");font-weight:400 900;font-display:swap}
 @font-face{font-family:Rajdhani;src:url(/static/fonts/rajdhani-latin-400-normal.woff2) format("woff2");font-weight:400;font-display:swap}
@@ -375,73 +375,118 @@ img,a,svg,video{-webkit-user-drag:none}
 .mailerr{min-height:22px;margin:4px 0 12px!important;color:#fb7185!important;font-size:14px!important}
 #mail .ageicon{font-size:30px;background:linear-gradient(135deg,#4f46e5,#0ea5e9)}
 
-/* ===================== v44: premium download workspace polish ===================== */
-:root{
-  --pink:#8b5cf6;--orange:#38bdf8;--cyan:#67e8f9;--violet:#7c3aed;
-  --ui: "Chakra Petch",system-ui,sans-serif;
+/* ===== ERROR HUB premium compact refresh ===== */
+:root{--ink:#050611;--ink2:#0a0d20;--violet:#8d5cff;--violet2:#6937ef;--magenta:#d94bff;--blue:#42d9ff;--text:#f3f5ff;--mut:#9ba6c8;--line:rgba(116,103,255,.25)}
+body{font-size:16px;background:radial-gradient(ellipse at 50% -20%,#1b1740 0,transparent 55%),#050611}
+.sky{background:radial-gradient(900px 560px at 82% -8%,rgba(108,63,255,.22),transparent 62%),radial-gradient(800px 520px at 5% 35%,rgba(30,177,255,.12),transparent 70%),linear-gradient(180deg,#090b1c,#050611 72%)}
+main{max-width:1120px;padding:clamp(12px,2vw,24px) 14px 42px}
+.top{gap:6px;margin-bottom:0}
+.brand{gap:5px;margin:4px 0}
+.brand .a{font-size:clamp(30px,5vw,52px);filter:drop-shadow(0 0 12px rgba(139,92,246,.45))}
+.brand .b{font-size:clamp(10px,1.5vw,14px);letter-spacing:.42em}
+.tag-line{font-size:15px;margin:8px 0 14px}
+.social{gap:7px;margin-top:5px}
+.social a{padding:6px 11px;font-size:13px}
+.sys{margin-bottom:11px;filter:drop-shadow(0 8px 24px rgba(35,22,100,.18))}
+.sys>.in{padding:14px 15px 15px;background:linear-gradient(145deg,rgba(15,17,40,.94),rgba(7,9,22,.96))}
+.cap{font-size:10px;letter-spacing:.22em;margin-bottom:10px}
+#url{height:48px;font-size:16px;padding-left:14px}
+.pst{top:6px;right:6px;height:36px;font-size:11px}
+.qrow{margin:10px 0 3px;gap:6px}
+.chip{height:31px;padding:0 11px;font-size:13px}
+.go,.dl,.ghost{min-height:42px;font-size:13px}
+#vid{width:100%;max-height:min(54vh,440px);border-radius:13px;background:#02030a;object-fit:contain}
+#res{overflow:hidden}
+#ttl{font-size:clamp(17px,2vw,22px);line-height:1.25}
+.meta,.low{font-size:13px}
+.acts{gap:7px;flex-wrap:wrap}
+.acts>*{min-height:38px;padding:8px 12px;font-size:12px}
+#msg{font-size:13px}
+.card,.sys,.social a,.chip,.go,.dl,.ghost{border-radius:14px}
+button{touch-action:manipulation}
+@media(max-width:680px){
+ body{font-size:14px}
+ main{width:100%;padding:10px 10px 28px}
+ .top{gap:4px}
+ .brand .a{font-size:32px;letter-spacing:.035em}
+ .brand .b{font-size:10px;letter-spacing:.32em}
+ .social{gap:6px;margin-top:4px}
+ .social a{padding:5px 9px;font-size:12px;gap:5px}
+ .social svg{width:15px;height:15px}
+ .tag-line{font-size:13px;margin:6px 0 10px}
+ .sys{margin-bottom:9px}
+ .sys>.in{padding:12px 11px 13px}
+ .cap{font-size:9px;margin-bottom:8px}
+ #url{height:44px;font-size:14px;padding:0 78px 0 11px;border-radius:10px}
+ .pst{height:32px;top:6px;right:6px;padding:0 10px;font-size:10px}
+ .qrow{gap:5px;margin:8px 0 2px}
+ .qlab{font-size:9px;letter-spacing:.14em;margin-right:2px}
+ .chip{height:29px;padding:0 9px;font-size:12px}
+ .qnote{font-size:11px;margin:5px 0}
+ .go{height:42px;min-height:42px;font-size:12px;border-radius:10px}
+ .sites{gap:5px;font-size:11px}
+ #vid{max-height:38vh;border-radius:10px}
+ #ttl{font-size:16px;margin:9px 0 5px}
+ .meta,.low{font-size:12px}
+ .acts{gap:6px}
+ .acts>*{flex:1 1 calc(50% - 6px);min-height:36px;padding:7px 8px;font-size:11px;text-align:center}
+ .hero h2{font-size:20px}
+ .hero p{font-size:12px}
 }
-body{font-family:var(--ui);letter-spacing:.01em}
-main{max-width:860px;padding:clamp(18px,4vw,38px) 16px 92px}
-.top{gap:14px;margin-bottom:20px;align-items:center}
-.logo{width:52px;height:52px;border-radius:17px;object-fit:cover;flex:none}
-.brand .a{letter-spacing:.055em}
-.brand .b{letter-spacing:.16em}
-.hero{margin:clamp(18px,4vw,34px) 0 18px}
-.hero h2{letter-spacing:.035em;line-height:1.08}
-.hero p,.sub{max-width:62ch;line-height:1.55}
-#card,.sys{border-radius:26px}
-.sys{padding:1px}
-.sys>.in{border-radius:25px;padding:clamp(16px,3.5vw,25px)}
-#url{min-height:58px;font-size:16px;letter-spacing:.015em}
-.go{min-height:56px;border-radius:16px;font-size:15px;letter-spacing:.12em}
-.go:disabled{filter:saturate(.65)}
-.chip{min-height:40px;padding:8px 14px;border-radius:999px;border:1px solid rgba(190,180,255,.17);background:rgba(255,255,255,.045);color:#e8e7ff;font:700 13px var(--ui);transition:transform .18s,border-color .18s,background .18s}
-.chip:hover{transform:translateY(-1px);border-color:rgba(125,211,252,.55)}
-.chip[aria-checked=true]{border-color:transparent;color:#fff}
-#msg{padding:10px 12px;border-radius:12px;line-height:1.5}
-#msg:not(:empty){background:rgba(255,255,255,.045);border:1px solid rgba(255,255,255,.07)}
-#bar,.bar{height:4px;border-radius:99px;background:rgba(255,255,255,.09);overflow:hidden}
-#res{border-radius:24px;border:1px solid rgba(167,139,250,.24);background:linear-gradient(155deg,rgba(20,16,48,.96),rgba(5,8,22,.98));box-shadow:0 24px 70px rgba(0,0,0,.48),0 0 45px rgba(99,102,241,.12)}
-#res video{width:100%;max-height:min(68vh,620px);object-fit:contain;background:#03040b}
-#res .info{padding:18px;gap:12px}
-#ttl{font-size:clamp(17px,3vw,21px);line-height:1.4;overflow-wrap:anywhere}
-#meta{display:flex;flex-wrap:wrap;gap:7px;width:100%}
-.tag{padding:6px 10px;border-radius:999px;background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.09);color:#dbeafe;font:700 11px var(--ui);letter-spacing:.08em}
-#dl,.dl{min-height:48px;display:inline-flex;align-items:center;justify-content:center;gap:9px;padding:12px 20px;border-radius:14px;font:800 13px var(--ui);letter-spacing:.1em;text-transform:uppercase}
-#cls,.close{min-height:46px;border-radius:14px;font:700 13px var(--ui);letter-spacing:.08em}
-.alts{line-height:1.6}
-.alts button{min-height:34px}
-#gear{width:50px;height:50px;border-radius:17px}
-#panel{border-radius:22px;border-color:rgba(167,139,250,.25)}
-#panel h3{font-family:var(--ui);font-weight:800;letter-spacing:.1em;text-transform:uppercase}
-#panel button,#panel input{accent-color:#8b5cf6}
-.note{max-width:760px;margin:30px auto 0;color:#aaa6c7}
-.mailfield{border-radius:15px}
-.agebox{border:1px solid rgba(167,139,250,.3)}
-button,a,input{touch-action:manipulation}
-button:focus-visible,a:focus-visible,input:focus-visible{outline:2px solid #67e8f9;outline-offset:3px}
-@media(max-width:560px){
-  main{padding:16px 12px 88px}
-  .top{gap:9px;align-items:center}
-  .logo{width:42px;height:42px;border-radius:14px}
-  .brand .a{font-size:clamp(24px,7vw,36px)}
-  .brand .b{font-size:clamp(11px,3vw,15px);letter-spacing:.12em}
-  .social{gap:5px}
-  .social a{font-size:11px;padding:6px 9px}
-  .sys>.in{padding:15px}
-  #url{min-height:54px;font-size:15px}
-  .go{width:100%;min-height:54px}
-  #res .info{padding:14px}
-  #dl{width:100%}
-  #cls{flex:1}
-}
-@media(prefers-reduced-motion:reduce){
-  *,*::before,*::after{scroll-behavior:auto!important;animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}
-}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;transition-duration:.01ms!important}}
+/* startup experience */
+.premium-intro{position:fixed;inset:0;z-index:99999;display:grid;place-items:center;overflow:hidden;background:radial-gradient(ellipse at 50% 35%,rgba(87,48,190,.28),transparent 48%),radial-gradient(ellipse at 50% 100%,rgba(14,157,218,.13),transparent 55%),#04050e;color:#f5f4ff;transition:opacity .5s ease,visibility .5s ease}
+.premium-intro.hide{opacity:0;visibility:hidden;pointer-events:none}
+.intro-orbit{position:absolute;width:min(90vw,620px);aspect-ratio:1;border:1px solid rgba(113,91,255,.22);border-radius:50%;box-shadow:0 0 80px rgba(105,67,255,.12),inset 0 0 70px rgba(55,201,255,.07);animation:introSpin 24s linear infinite}
+.intro-orbit:before,.intro-orbit:after{content:"";position:absolute;inset:8%;border:1px solid rgba(49,206,255,.14);border-radius:50%;transform:rotate(35deg) scaleX(.55)}
+.intro-orbit:after{inset:17%;border-color:rgba(205,76,255,.17);transform:rotate(-38deg) scaleX(.7)}
+@keyframes introSpin{to{transform:rotate(360deg)}}
+.intro-card{position:relative;width:min(88vw,420px);padding:30px 25px 22px;text-align:center;border:1px solid rgba(139,111,255,.28);border-radius:26px;background:linear-gradient(155deg,rgba(18,19,46,.91),rgba(6,8,21,.94));box-shadow:0 24px 90px rgba(0,0,0,.5),0 0 45px rgba(111,72,255,.12);backdrop-filter:blur(18px)}
+.intro-logo{width:clamp(90px,24vw,132px);height:clamp(90px,24vw,132px);object-fit:contain;filter:drop-shadow(0 0 18px rgba(65,193,255,.3));animation:logoFloat 3s ease-in-out infinite}
+@keyframes logoFloat{50%{transform:translateY(-5px) scale(1.025)}}
+.intro-kicker{margin-top:12px;color:#76dfff;font:700 9px Orbitron,system-ui;letter-spacing:.25em}
+.intro-title{margin-top:8px;font:900 clamp(30px,8vw,43px)/1 Orbitron,system-ui;letter-spacing:.06em}
+.intro-title span{background:linear-gradient(90deg,#a68aff,#43d8ff);-webkit-background-clip:text;background-clip:text;color:transparent}
+.intro-sub{margin-top:7px;color:#a9b4d9;font:700 10px Orbitron,system-ui;letter-spacing:.28em}
+.intro-status{margin-top:25px;color:#9ca9ca;font:600 9px Orbitron,system-ui;letter-spacing:.12em}
+.intro-count{margin:7px 0 10px;font:800 27px Orbitron,system-ui;color:#fff}
+.intro-count small{font-size:9px;color:#8f9cbe;margin-left:5px}
+.intro-progress{height:4px;border-radius:9px;background:#20223d;overflow:hidden}
+.intro-progress i{display:block;width:0;height:100%;border-radius:9px;background:linear-gradient(90deg,#6c43ff,#42d9ff);box-shadow:0 0 15px #6c43ff;transition:width .12s linear}
+.intro-slider-wrap{margin-top:24px}
+.intro-slider-label{font:700 9px Orbitron,system-ui;letter-spacing:.16em;color:#b9c5e7;margin-bottom:10px}
+#introSlider{width:100%;height:42px;appearance:none;border-radius:30px;background:linear-gradient(90deg,rgba(109,61,240,.25),rgba(66,217,255,.12));border:1px solid rgba(126,110,255,.35);padding:0 5px;touch-action:pan-y}
+#introSlider::-webkit-slider-thumb{appearance:none;width:34px;height:34px;border-radius:50%;background:linear-gradient(135deg,#9d74ff,#39d9ff);border:2px solid #fff;box-shadow:0 0 18px rgba(76,201,255,.65)}
+#introSlider::-moz-range-thumb{width:30px;height:30px;border-radius:50%;background:linear-gradient(135deg,#9d74ff,#39d9ff);border:2px solid #fff;box-shadow:0 0 18px rgba(76,201,255,.65)}
+#introSlider:disabled{opacity:.35}
+.intro-hint{margin-top:8px;color:#818cad;font:700 8px Orbitron,system-ui;letter-spacing:.2em}
+.intro-hint span{color:#50d9ff;letter-spacing:.3em}
+.intro-foot{margin-top:24px;color:#5f6b8d;font:700 8px Orbitron,system-ui;letter-spacing:.24em}
+@media(max-height:620px){.intro-card{padding:15px 20px}.intro-logo{width:70px;height:70px}.intro-status{margin-top:12px}.intro-foot{margin-top:12px}}
 
 </style>
 </head>
 <body>
+
+<div id="premiumIntro" class="premium-intro" aria-label="ERROR HUB startup screen">
+  <div class="intro-orbit"></div>
+  <div class="intro-card">
+    <img src="/icons/icon-512.png" class="intro-logo" alt="ERROR HUB logo">
+    <div class="intro-kicker">NEXT GENERATION DOWNLOADER</div>
+    <div class="intro-title">ERROR <span>HUB</span></div>
+    <div class="intro-sub">VIDEO DOWNLOADER</div>
+    <div class="intro-status" id="introStatus">INITIALIZING YOUR EXPERIENCE</div>
+    <div class="intro-count"><span id="introSeconds">10</span><small>SEC</small></div>
+    <div class="intro-progress"><i id="introProgress"></i></div>
+    <div class="intro-slider-wrap">
+      <div class="intro-slider-label" id="introSliderLabel">PREPARING APP…</div>
+      <input id="introSlider" type="range" min="0" max="100" value="0" disabled aria-label="Slide to enter">
+      <div class="intro-hint">SLIDE TO ENTER <span>›››</span></div>
+    </div>
+    <div class="intro-foot">SECURE · FAST · PREMIUM</div>
+  </div>
+</div>
+
 <div id="bg" aria-hidden="true">
   <div class="sky"></div><div class="aurora" aria-hidden="true"><i class="pulse"></i><i class="sm s1"></i><i class="sm s2"></i><i class="sm s3"></i><i class="wp w1"></i><i class="wp w2"></i><i class="wp w3"></i><i class="wp w4"></i><i class="wp w5"></i><i class="wp w6"></i></div><i class="moon"></i><i class="aura a1"></i><i class="aura a2"></i>
   <svg class="city" viewBox="0 0 1600 520" preserveAspectRatio="xMidYMax slice" aria-hidden="true"><path d="M-20,520 L-20,262 L0,262 L0,240 L22,240 L22,262 L37,262 L37,240 L59,240 L59,262 L74,262 L74,240 L96,240 L96,262 L111,262 L111,240 L133,240 L133,262 L148,262 L148,240 L170,240 L170,262 L185,262 L185,240 L207,240 L207,262 L222,262 L222,240 L244,240 L244,262 L259,262 L259,240 L281,240 L281,262 L300,262 L300,230 L300,230 L312,160 L312,160 L312,134 L334,134 L334,160 L346,160 L346,134 L368,134 L368,160 L372,160 L372,300 L372,300 L420,310 L446,360 L500,372 L540,420 L610,430 L660,470 L760,480 L820,505 L900,520 Z"/><path d="M70,262 L70,150 L60,150 L110,24 L160,150 L150,150 L150,262 Z"/><path d="M190,262 L190,190 L182,190 L215,96 L248,190 L240,190 L240,262 Z"/><path d="M1020,520 L1020,229 L1036,247 L1052,209 L1068,210 L1084,254 L1084,520 Z"/><path d="M1078,520 L1078,122 L1105,78 L1133,81 L1161,117 L1161,520 Z"/><path d="M1149,520 L1149,206 L1167,170 L1185,196 L1204,210 L1204,520 Z"/><path d="M1190,520 L1190,28 L1210,32 L1230,15 L1250,40 L1271,27 L1271,520 Z"/><path d="M1256,520 L1256,170 L1280,139 L1304,122 L1328,165 L1328,520 Z"/><path d="M1316,520 L1316,80 L1335,83 L1355,75 L1374,69 L1394,79 L1394,520 Z"/><path d="M1377,520 L1377,205 L1403,212 L1429,195 L1455,223 L1455,520 Z"/><path d="M1445,520 L1445,104 L1469,118 L1493,112 L1518,110 L1518,520 Z"/><path d="M1502,520 L1502,195 L1513,196 L1524,166 L1535,167 L1546,190 L1558,182 L1558,520 Z"/><path d="M-20,520 L0,479 L40,498 L80,499 L120,477 L160,478 L200,491 L240,480 L280,482 L320,479 L360,474 L400,486 L440,491 L480,478 L520,488 L560,479 L600,489 L640,500 L680,486 L720,489 L760,495 L800,481 L840,497 L880,485 L920,499 L960,494 L1000,476 L1040,491 L1080,496 L1120,477 L1160,493 L1200,488 L1240,488 L1280,485 L1320,498 L1360,495 L1400,486 L1440,488 L1480,483 L1520,492 L1560,496 L1600,474 L1640,487 L1640,520 Z"/><path class="rim" d="M-20,520 L-20,262 L0,262 L0,240 L22,240 L22,262 L37,262 L37,240 L59,240 L59,262 L74,262 L74,240 L96,240 L96,262 L111,262 L111,240 L133,240 L133,262 L148,262 L148,240 L170,240 L170,262 L185,262 L185,240 L207,240 L207,262 L222,262 L222,240 L244,240 L244,262 L259,262 L259,240 L281,240 L281,262 L300,262 L300,230 L300,230 L312,160 L312,160 L312,134 L334,134 L334,160 L346,160 L346,134 L368,134 L368,160 L372,160 L372,300 L372,300 L420,310 L446,360 L500,372 L540,420 L610,430 L660,470 L760,480 L820,505 L900,520 Z"/><path class="rim" d="M70,262 L70,150 L60,150 L110,24 L160,150 L150,150 L150,262 Z"/><circle class="win" cx="105" cy="170" r="2.4" style="animation-delay:-4s"/><circle class="win" cx="112" cy="205" r="2.4" style="animation-delay:-2s"/><circle class="win" cx="208" cy="214" r="2.4" style="animation-delay:-5s"/><circle class="win" cx="218" cy="236" r="2.4" style="animation-delay:-3s"/><circle class="win" cx="330" cy="215" r="2.4" style="animation-delay:-2s"/><circle class="win" cx="343" cy="248" r="2.4" style="animation-delay:-5s"/><circle class="win" cx="36" cy="300" r="2.4" style="animation-delay:-3s"/><circle class="win" cx="220" cy="330" r="2.4" style="animation-delay:-1s"/><circle class="win" cx="1053" cy="429" r="2.4" style="animation-delay:-1s"/><circle class="win" cx="1096" cy="273" r="2.4" style="animation-delay:-0s"/><circle class="win" cx="1099" cy="432" r="2.4" style="animation-delay:-1s"/><circle class="win" cx="1162" cy="377" r="2.4" style="animation-delay:-1s"/><circle class="win" cx="1184" cy="242" r="2.4" style="animation-delay:-1s"/><circle class="win" cx="1173" cy="241" r="2.4" style="animation-delay:-5s"/><circle class="win" cx="1219" cy="366" r="2.4" style="animation-delay:-1s"/><circle class="win" cx="1252" cy="429" r="2.4" style="animation-delay:-0s"/><circle class="win" cx="1211" cy="132" r="2.4" style="animation-delay:-3s"/><circle class="win" cx="1270" cy="478" r="2.4" style="animation-delay:-4s"/><circle class="win" cx="1269" cy="295" r="2.4" style="animation-delay:-1s"/><circle class="win" cx="1297" cy="462" r="2.4" style="animation-delay:-2s"/><circle class="win" cx="1376" cy="212" r="2.4" style="animation-delay:-2s"/><circle class="win" cx="1443" cy="337" r="2.4" style="animation-delay:-0s"/><circle class="win" cx="1433" cy="364" r="2.4" style="animation-delay:-1s"/><circle class="win" cx="1464" cy="410" r="2.4" style="animation-delay:-3s"/><circle class="win" cx="1481" cy="180" r="2.4" style="animation-delay:-4s"/><circle class="win" cx="1543" cy="453" r="2.4" style="animation-delay:-2s"/><circle class="win" cx="1516" cy="267" r="2.4" style="animation-delay:-4s"/><circle class="win" cx="1529" cy="462" r="2.4" style="animation-delay:-4s"/></svg>
@@ -548,6 +593,27 @@ button:focus-visible,a:focus-visible,input:focus-visible{outline:2px solid #67e8
   <button class="go" id="lgo" type="button" style="margin-top:0">Enter</button>
 </div></div></div>
 
+
+<script>
+(function(){
+ const root=document.getElementById('premiumIntro');
+ if(!root)return;
+ const slider=document.getElementById('introSlider'), seconds=document.getElementById('introSeconds');
+ const progress=document.getElementById('introProgress'), status=document.getElementById('introStatus'), label=document.getElementById('introSliderLabel');
+ let start=Date.now(), ready=false, done=false;
+ const tick=()=>{
+   if(done)return;
+   const elapsed=Math.min(10000,Date.now()-start), left=Math.ceil((10000-elapsed)/1000);
+   seconds.textContent=String(left);progress.style.width=(elapsed/10000*100)+'%';
+   if(elapsed>=10000&&!ready){ready=true;slider.disabled=false;status.textContent='SYSTEM READY · SLIDE TO UNLOCK';label.textContent='READY — SLIDE TO ENTER';}
+   if(!ready)requestAnimationFrame(tick);
+ };
+ requestAnimationFrame(tick);
+ const enter=()=>{if(done||!ready)return;done=true;root.classList.add('hide');setTimeout(()=>root.remove(),550)};
+ slider.addEventListener('input',()=>{if(Number(slider.value)>=96)enter()});
+ slider.addEventListener('change',()=>{if(Number(slider.value)>=96)enter();else slider.value=0});
+})();
+</script>
 <script>
 const $=id=>document.getElementById(id);
 const url=$('url'),msg=$('msg'),go=$('go'),clr=$('clr'),vid=$('vid'),pst=$('pst');
