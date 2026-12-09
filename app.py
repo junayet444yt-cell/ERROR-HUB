@@ -1824,7 +1824,7 @@ def build_edit(b, src, dur):
     if fout > 0: vf.append("fade=t=out:st=%.2f:d=%.2f" % (max(0, out_len - min(fout, out_len / 2)), min(fout, out_len / 2)))
     vf.append("format=yuv420p")
     cmd = ["-ss", "%.3f" % start, "-t", "%.3f" % length, "-i", src, "-map", "0:v:0", "-vf", ",".join(vf),
-           "-c:v", "libx264", "-preset", "veryfast", "-crf", "18" if enh else "21", "-pix_fmt", "yuv420p"]
+           "-c:v", "libx264", "-preset", "faster", "-crf", "14" if enh else "16", "-pix_fmt", "yuv420p"]
     if mute or not has_audio(src):
         cmd += ["-an"]
     else:
@@ -1834,7 +1834,7 @@ def build_edit(b, src, dur):
         if enh: af.append("dynaudnorm=f=200:g=15")
         if fin > 0: af.append("afade=t=in:st=0:d=%.2f" % min(fin, out_len / 2))
         if fout > 0: af.append("afade=t=out:st=%.2f:d=%.2f" % (max(0, out_len - min(fout, out_len / 2)), min(fout, out_len / 2)))
-        cmd += ["-map", "0:a:0"] + (["-af", ",".join(af)] if af else []) + ["-c:a", "aac", "-b:a", "160k"]
+        cmd += ["-map", "0:a:0"] + (["-af", ",".join(af)] if af else []) + ["-c:a", "aac", "-b:a", "256k"]
     cmd += ["-movflags", "+faststart"]
     return cmd, out_len
 
