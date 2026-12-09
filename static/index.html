@@ -707,7 +707,12 @@ setInterval(()=>{fetch('/api/ping',{cache:'no-store'}).catch(()=>{})},15000);
 /* ---- link downloader ---- */
 function fmtDur(s){s=Math.round(s);const h=Math.floor(s/3600),m=Math.floor(s%3600/60),x=s%60;return (h?h+':'+String(m).padStart(2,'0'):m)+':'+String(x).padStart(2,'0')}
 function showRes(d){
-  vid.src='/media/'+d.id; if(d.thumbnail&&!d.audio) vid.poster=d.thumbnail;
+  // Reset the previous media element before assigning the next source. This avoids stale
+  // metadata/decoder state when a user opens a second result in the same player.
+  try{vid.pause();vid.removeAttribute('src');vid.load()}catch(e){}
+  vid.poster=(!d.audio&&d.thumbnail)?d.thumbnail:'';
+  vid.src=d.preview_url||d.url||('/media/'+d.id);
+  vid.load();
   if(window.playerReset)playerReset(!!d.audio);
   $('ttl').textContent=d.title; $('dl').href='/media/'+d.id+'?dl=1';
   const meta=$('meta');meta.textContent='';
