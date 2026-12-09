@@ -6,8 +6,8 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: "Release name (for example v1.0.0)"
-        default: "v1.0.0"
+        description: "Release name (for example v4.0.2)"
+        default: "v4.0.2"
   push:
     tags: ["v*"]
 
