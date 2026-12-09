@@ -4,7 +4,7 @@ ERROR HUB DOWNLODER - public-ready version
 WHAT IT DOES
 Paste a video link -> the video appears and plays -> Download button saves it.
 Works with most sites (TikTok, Twitter/X (x.com and twitter.com links), embed players, direct .mp4/.m3u8 links ...).
-Instagram videos/reels work (add cookies, see below). Facebook, Instagram, TikTok and X work. Reddit is blocked. Adult (18+) content is blocked unless the user signs in with a verified Google/e-mail account and confirms they are 18+. Regular public videos can still be downloaded as a guest.
+Instagram videos/reels work (add cookies, see below). Facebook, Instagram, TikTok and X work. Reddit is blocked. Adult (18+) content is always blocked (adult sites, adult words and labels, age-limited videos, sensitive posts).
 Gear button (bottom right) > "Add background video" plays a video from your own device behind the page (not uploaded anywhere).
 Background: gear button (bottom right) = blur slider, darkness and floating embers.
 
@@ -16,23 +16,23 @@ DEPLOY ON RENDER
 4. Open the Render link. Test with one video link.
 
 GOOGLE LOGIN (Sign in with Google) - NEW
-Set a valid Google OAuth Web Client ID in GOOGLE_CLIENT_ID. Google sign-in is now required when enabled. You must authorize the exact desktop/web origins in Google Cloud and set a stable SECRET_KEY.
+The Client ID is already built into app.py (env GOOGLE_CLIENT_ID overrides it). You only need step 2 below (add your site address in Google Cloud) and SECRET_KEY.
 1. console.cloud.google.com > APIs & Services > Credentials > Create credentials > OAuth client ID > Web application.
-2. Authorized JavaScript origins: add your site address, e.g. https://YOUR-APP.onrender.com (and local desktop origins such as http://127.0.0.1:47821, http://localhost:47821 and http://localhost:10000 for testing).
+2. Authorized JavaScript origins: add your site address, e.g. https://YOUR-APP.onrender.com (and http://localhost:10000 for testing).
 3. Copy the Client ID and add it on Render > Environment:  GOOGLE_CLIENT_ID = xxxx.apps.googleusercontent.com
 4. Also set SECRET_KEY (any long random text) so people stay signed in after the server restarts.
-5. Redeploy. Google sign-in appears after the app finishes loading. A verified account is required for downloads when Google or e-mail sign-in is configured. The Profile tab remains separate.
+5. Redeploy. The sign-in window now shows the Google button. Google login is optional (it fills the Profile); only the e-mail Worker makes sign-in compulsory.
    Profile tab (PROFILE in the mode bar): name, picture, stats, default quality, export data, sign out.
-   Android uses the native Google account chooser; desktop uses Google Identity Services in a browser popup. The sign-in prompt appears after loading and can be closed for ordinary guest downloads. Desktop sign-in still requires the correct Web Client ID and authorized origins.
+   Note: Google blocks its login inside the Android WebView app; use the website in Chrome, or the e-mail code login there.
 
 SETTINGS (Render > Environment, all optional)
 ACCESS_PASSWORD  password (empty = public)
-MAX_MB           optional per-video cap in MB; 0 (default) = no app-imposed cap (physical disk/network still apply)
+MAX_MB           biggest video in MB, default 2048 (2 GB)
 MAX_MINUTES      longest video in minutes, default 300
 RATE_MAX         requests per visitor per 10 minutes, default 8
 KEEP_MINUTES     how long videos stay on the server, default 20
 MAX_JOBS         downloads at the same time, default 2
-MAX_CACHE_MB     optional server-cache cap; 0 (default) = no app-imposed cap (physical disk still applies)
+MAX_CACHE_MB     total disk for saved videos, default 4500
 CONTACT_EMAIL    shown in the page footer (good for a public site)
 GOOGLE_CLIENT_ID  Google OAuth client ID (turns on Sign in with Google)
 SECRET_KEY       long random text, keeps sign-ins valid after restart
@@ -202,3 +202,32 @@ SINGLE / BATCH / HISTORY / SYSTEM tabs at the top, and a command palette (Ctrl+K
 - SYSTEM HUD: live latency graph, network type, server uptime, files and storage, engine version, device info.
 - Settings (gear): 5 colour themes, turbo on/off, sound effects, vibration, detect copied links, notify when ready.
 New server endpoints: /api/sys, /api/probe/<id>, /api/tool. New files: static/nexus.js, static/nexus.css.
+
+==========================================================
+NEW IN v53
+==========================================================
+ENHANCE TO 1080p: a tick box under "Quality" (on by default). If the downloaded video is lower than 1080p, the server re-renders it
+  as Full HD (Lanczos upscale + gentle de-noise + sharpening, ffmpeg). Vertical clips become 1080x1920. It makes the picture bigger and
+  cleaner; it is NOT a real AI model (that cannot run on free Render or a phone). Longest video enhanced: ENHANCE_MAX_MIN (default 30).
+  Needs ffmpeg (Render and the Windows EXE have it; the Android app only if its ffmpeg is OK, otherwise the video is kept as it is).
+UNLIMITED STORAGE: MAX_CACHE_MB now defaults to 0 = no limit. The app only stops when the real disk has less than MIN_FREE_MB (300) free.
+  Videos still expire after KEEP_MINUTES to keep the disk from filling.
+NO WHITE SCREEN: dark first frame in the Android app (WebView + window), in the Windows start screen and in the web page; the opening
+  screen is now short (about 2 s) and shows first.
+SYSTEM TAB: new "Device details" list (phone/PC: OS, browser, screen, CPU, RAM, storage, battery, network) + the machine the app runs on.
+PC LOGIN (Google): the Windows app now opens at http://localhost:47821 (Google does not accept a raw IP like 127.0.0.1 as an origin) and the
+  server no longer sends Referrer-Policy: no-referrer (it makes Google sign-in fail). In Google Cloud > Credentials > your Web client > Authorized
+  JavaScript origins add:  http://localhost:47821  (and http://localhost:47822 ... 47828 if that port is taken). The login window prints the
+  exact address to add if there is a mismatch. The e-mail code login works without Google.
+
+==========================================================
+NEW IN v54: LAB TOOLS WORK ON THE PHONE (also without ffmpeg)
+==========================================================
+All buttons are now enabled (SNAP, CLIP, MP3, GIF, NO SOUND, POP-OUT, SHARE, INFO, MARK IN/OUT, A-B LOOP).
+- SNAP: picture of the current frame; in the phone app it is stored by the app and saved to Downloads.
+- CLIP: with ffmpeg = exact cut. Without ffmpeg (phone) = the marked part is recorded while it plays (real time, keep the screen open),
+  saved as MP4 or WEBM.
+- GIF: with ffmpeg = normal. Without ffmpeg = made inside the page (up to 8 s, 10 fps, 360 px wide, 256 colours).
+- NO SOUND: with ffmpeg = normal. Without ffmpeg = the sound track of the MP4 is switched off inside the file (instant, same size).
+- MP3: with ffmpeg = real MP3. Without ffmpeg = the sound is saved as M4A (AAC) - plays everywhere; the whole sound, not only the marked part.
+- Videos that are not MP4 (e.g. WEBM) need ffmpeg for NO SOUND / MP3.

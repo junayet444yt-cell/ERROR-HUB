@@ -12,7 +12,6 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
-import android.os.Build
 import android.os.Environment
 import android.provider.MediaStore
 import android.webkit.JavascriptInterface
@@ -49,10 +48,12 @@ class MainActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(0xFF08020F.toInt()))   // dark from the first frame: no white screen
         web = WebView(this)
+        web.setBackgroundColor(0xFF08020F.toInt())      // the WebView itself is white by default: make it dark
         setContentView(web)
         setupWebView()
-        web.loadData("<html><body style='background:#08020f;color:#e8dcc0;font-family:sans-serif;display:flex;align-items:center;justify-content:center;height:100vh;margin:0'>Starting ERROR HUB…</body></html>", "text/html", "utf-8")
+        web.loadDataWithBaseURL(null, "<html><head><meta name='color-scheme' content='dark'><meta name='viewport' content='width=device-width,initial-scale=1'><style>html,body{margin:0;height:100%;background:#08020f}body{display:flex;flex-direction:column;align-items:center;justify-content:center;color:#cfc3ff;font:600 16px sans-serif;letter-spacing:.12em}.s{width:44px;height:44px;margin-bottom:18px;border-radius:50%;border:3px solid #2a2058;border-top-color:#5cc8ff;animation:r 1s linear infinite}@keyframes r{to{transform:rotate(360deg)}}</style></head><body><div class='s'></div>LOADING…</body></html>", "text/html", "utf-8", null)
         startServer()   // no Gmail account chooser at start any more
     }
 
@@ -96,6 +97,7 @@ class MainActivity : Activity() {
         s.cacheMode = WebSettings.LOAD_DEFAULT
         web.addJavascriptInterface(Bridge(), "AndroidBridge")
         web.webViewClient = object : WebViewClient() {
+            override fun onPageCommitVisible(view: WebView, url: String?) { view.setBackgroundColor(0xFF08020F.toInt()) }
             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
                 val u = request.url
                 if (u.host == "127.0.0.1") return false
@@ -176,11 +178,6 @@ class MainActivity : Activity() {
 
         @JavascriptInterface
         fun account(): String = prefs.getString("account", "") ?: ""
-
-        @JavascriptInterface
-        fun deviceInfo(): String = try {
-            Build.MANUFACTURER.replaceFirstChar { it.uppercase() } + " " + Build.MODEL + " · Android " + Build.VERSION.RELEASE
-        } catch (e: Exception) { "Android device" }
 
         @JavascriptInterface
         fun switchAccount() {

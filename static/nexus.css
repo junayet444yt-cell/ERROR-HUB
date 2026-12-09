@@ -165,3 +165,9 @@ body.nx-m-batch #nxBatch,body.nx-m-hist #nxHist,body.nx-m-hud #nxHud,body.nx-m-p
 .pf-stats span{display:block;margin-top:3px;font-size:10.5px;color:var(--mut)}
 .pf-q{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
 @media (max-width:380px){.pf-stats{grid-template-columns:repeat(2,1fr)}}
+
+/* device details table */
+.nx-det{display:block;margin-top:6px}
+.nx-dh{margin:12px 0 4px;font:700 12px/1 var(--disp);letter-spacing:.14em;color:var(--blue)}
+.nx-dr{display:flex;justify-content:space-between;gap:14px;padding:6px 0;border-bottom:1px solid rgba(76,201,255,.14);font-size:15px}
+.nx-dr span{color:var(--mut);flex:none}.nx-dr b{font-weight:600;text-align:right;word-break:break-word}

@@ -40,7 +40,7 @@ os.environ.update({"VCACHE": os.path.join(home, "cache"), "RATE_MAX": "100000", 
 # the same port every time = the browser keeps your settings and background (they are stored per address)
 PREFERRED_PORT = 47821
 
-SPLASH = """<!doctype html><html><head><meta charset="utf-8"><title>ERROR HUB DOWNLODER</title>
+SPLASH = """<!doctype html><html style="background:#07040f;color-scheme:dark"><head><meta charset="utf-8"><meta name="color-scheme" content="dark"><title>ERROR HUB DOWNLODER</title>
 <style>
 html,body{height:100%;margin:0;background:#07040f;color:#e9e4ff;font:600 15px system-ui,Segoe UI,sans-serif;overflow:hidden}
 body{display:grid;place-items:center;background:radial-gradient(900px 500px at 85% -10%,#7a1b66 0,transparent 60%),radial-gradient(800px 600px at 10% 110%,#2a1470 0,transparent 60%),#07040f}
@@ -49,8 +49,8 @@ body{display:grid;place-items:center;background:radial-gradient(900px 500px at 8
 @keyframes r{to{transform:rotate(360deg)}}p{opacity:.7;margin:0;letter-spacing:.08em}
 </style></head><body><div class="b"><div class="t">ERROR HUB</div><div class="s"></div><p id="m">Starting…</p></div>
 <script>
-var T="http://127.0.0.1:__PORT__/",t0=Date.now();
-function go(){fetch(T+"health",{mode:"no-cors",cache:"no-store"}).then(function(){location.replace(T)}).catch(function(){
+var T="http://localhost:__PORT__/",t0=Date.now();
+function go(){fetch("http://127.0.0.1:__PORT__/health",{mode:"no-cors",cache:"no-store"}).then(function(){location.replace(T)}).catch(function(){
  if(Date.now()-t0>90000){document.getElementById("m").textContent="Could not start. Close this window and open the app again.";return}
  setTimeout(go,250)})}
 go();
@@ -133,7 +133,7 @@ def open_window(exe, url):
 def main():
     exe = browser_exe()
     if app_running(PREFERRED_PORT):          # already running: just open one more window
-        open_window(exe, "http://127.0.0.1:%d/" % PREFERRED_PORT)
+        open_window(exe, "http://localhost:%d/" % PREFERRED_PORT)
         return
     port = pick_app_port()
     p = open_window(exe, "http://127.0.0.1:%d/" % start_splash(port))   # window appears at once

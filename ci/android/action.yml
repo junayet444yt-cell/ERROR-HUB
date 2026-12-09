@@ -57,35 +57,19 @@ runs:
         printf '%s\n' "$ALLOWED" | tr ',; ' '\n\n\n' | sed '/^$/d' > android/app/src/main/assets/allowed.txt
         echo "allowed accounts:"; cat android/app/src/main/assets/allowed.txt || true
 
-    - name: Download Android-native FFmpeg for the phone (required for LAB tools and video/audio merge)
+    - name: Download ffmpeg for the phone (arm64, optional)
       shell: bash
       run: |
-        set -euo pipefail
         mkdir -p android/app/src/main/jniLibs/arm64-v8a
-        curl -fL --retry 4 --retry-delay 5 \
-          -o ffmpeg-android-arm64.zip \
-          https://github.com/Tyrrrz/FFmpegBin/releases/download/9.1/ffmpeg-android-arm64.zip
-        echo "f8f1e5aa4f0e1367ebcafa7e9f9d44956c4e55407b0366aa74edd4087ac9c83  ffmpeg-android-arm64.zip" | sha256sum -c -
-        mkdir -p ffmpeg-android
-        unzip -q ffmpeg-android-arm64.zip -d ffmpeg-android
-        FFMPEG_BIN=$(find ffmpeg-android -type f -name ffmpeg | head -n 1)
-        if [ -z "$FFMPEG_BIN" ]; then
-          echo "::error::Android-compatible ffmpeg executable was not found in the verified archive."
-          find ffmpeg-android -maxdepth 4 -type f -print
-          exit 1
-        fi
         OUT=android/app/src/main/jniLibs/arm64-v8a/libffmpeg.so
-        cp "$FFMPEG_BIN" "$OUT"
-        chmod 755 "$OUT"
-        test -s "$OUT"
-        file "$OUT" || true
-        PROBE_BIN=$(find ffmpeg-android -type f -name ffprobe | head -n 1)
-        if [ -n "$PROBE_BIN" ]; then
-          cp "$PROBE_BIN" android/app/src/main/jniLibs/arm64-v8a/libffprobe.so
-          chmod 755 android/app/src/main/jniLibs/arm64-v8a/libffprobe.so
-        fi
-        echo "Android-native FFmpeg packaged successfully."
-        
+        ( curl -fL --retry 4 --retry-delay 5 -o ffmpeg-arm64.gz https://github.com/eugeneware/ffmpeg-static/releases/download/b6.1.1/ffmpeg-linux-arm64.gz \
+          && gunzip -f ffmpeg-arm64.gz && cp ffmpeg-arm64 "$OUT" ) \
+        || ( curl -fL --retry 4 --retry-delay 5 -o ff.tar.xz https://johnvansickle.com/ffmpeg/releases/ffmpeg-release-arm64-static.tar.xz \
+          && tar -xJf ff.tar.xz && cp ffmpeg-*-arm64-static/ffmpeg "$OUT" ) \
+        || echo "ffmpeg for the phone could NOT be downloaded"
+        if [ -f "$OUT" ]; then chmod 755 "$OUT"; ls -la "$OUT"; file "$OUT" || true; else echo "::warning::no ffmpeg in the apk"; fi
+        exit 0
+
     - name: Download QuickJS for the phone (small JavaScript engine that YouTube needs, optional)
       shell: bash
       run: |

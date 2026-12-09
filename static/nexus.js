@@ -246,29 +246,127 @@ document.querySelector('#res .in').appendChild(lab);
 const TOOLS=[['snap','SNAP'],['clip','CLIP'],['mp3','MP3'],['gif','GIF'],['mute','NO SOUND'],['pip','POP-OUT'],['share','SHARE'],['intel','INFO']];
 TOOLS.forEach(([k,l])=>{const b=E('button',null,svg(k)+'<span>'+l+'</span>');b.type='button';b.dataset.t=k;b.onclick=()=>labDo(k);g('nxTools').appendChild(b)});
 let mark={a:null,b:null},loop=false,hasFF=true;
-fetch('/api/status').then(r=>r.json()).then(j=>{hasFF=j.ffmpeg!==false;if(!hasFF)['clip','mp3','gif','mute'].forEach(k=>{const b=g('nxTools').querySelector('[data-t='+k+']');b.disabled=true;b.title='Needs ffmpeg on the server'})}).catch(()=>{});
+fetch('/api/status').then(r=>r.json()).then(j=>{hasFF=j.ffmpeg!==false}).catch(()=>{});
 function drawRange(){g('nxIn').textContent=mark.a==null?'--:--':ft(mark.a);g('nxOut').textContent=mark.b==null?'--:--':ft(mark.b);g('nxLp').classList.toggle('on',loop)}
 g('nxMi').onclick=()=>{mark.a=vid.currentTime;if(mark.b!=null&&mark.b<=mark.a)mark.b=null;drawRange()};
 g('nxMo').onclick=()=>{mark.b=vid.currentTime;if(mark.a!=null&&mark.a>=mark.b)mark.a=null;drawRange()};
 g('nxLp').onclick=()=>{if(mark.a==null||mark.b==null||mark.b<=mark.a)return toast('Mark IN and OUT first','bad');loop=!loop;if(loop)vid.currentTime=mark.a;drawRange()};
 vid.addEventListener('timeupdate',()=>{if(loop&&mark.b!=null&&vid.currentTime>=mark.b)vid.currentTime=mark.a});
 function labReset(){g('nxOuts').textContent='';g('nxIntel').className='nx-intel';g('nxIntel').textContent='';g('nxBz').classList.remove('on');
-  const a=!!(cur&&cur.audio);['snap','gif','mute','pip'].forEach(k=>{const b=g('nxTools').querySelector('[data-t='+k+']');if(b)b.disabled=a||(!hasFF&&k!=='snap'&&k!=='pip')||(k==='snap'&&isApp)})}
-async function toolCall(op,extra){
-  if(!cur)return;
-  const bz=g('nxBz');bz.classList.add('on');g('nxBt').textContent='Processing '+op.toUpperCase()+' on the server…';
+  const a=!!(cur&&cur.audio);['snap','gif','mute','pip'].forEach(k=>{const b=g('nxTools').querySelector('[data-t='+k+']');if(b)b.disabled=a})}
+function addOut(d,note){
+  const it=E('div','nx-it');const tx=E('div','tx');tx.innerHTML='<p class="tt">'+esc(d.title)+'</p><p class="ss">'+esc(String(d.ext).toUpperCase())+' · '+bytes(d.size)+(note?' · '+esc(note):'')+'</p>';
+  const ac=E('div','ac');
+  const sv=E('button','nx-btn sm pri');sv.type='button';sv.textContent='SAVE';sv.onclick=()=>turbo(d);
+  const pv=E('button','nx-btn sm');pv.type='button';pv.textContent='PLAY';pv.onclick=()=>{quiet=true;try{showRes(d)}finally{quiet=false}toast('Playing the result. Paste the link again to go back.')};
+  ac.append(sv,pv);it.append(tx,ac);g('nxOuts').prepend(it);
+}
+const busy=t=>{g('nxBz').classList.add('on');g('nxBt').textContent=t};
+const unbusy=()=>g('nxBz').classList.remove('on');
+/* a file made inside the page: phone app = store it on the app's server, then save it to Downloads; browser = normal download */
+async function uploadBlob(b,ext,label){
+  const r=await fetch('/api/blob?ext='+ext+'&label='+encodeURIComponent(label)+'&id='+encodeURIComponent(cur.id),{method:'POST',headers:Object.assign({'Content-Type':'application/octet-stream'},authH()),body:b});
+  let d={};try{d=await r.json()}catch(e){throw new Error('Server error ('+r.status+')')}
+  if(!r.ok)throw new Error(d.error||'Could not store the file');
+  return d;
+}
+async function saveMade(b,ext,label){
+  const d=await uploadBlob(b,ext,label);
+  addOut(d);
+  if(isApp)nativeSave(d);else saveBlob(b,safeName(cur.title)+' - '+label+'.'+ext);
+  return d;
+}
+/* server tool (ffmpeg, or the built-in MP4 tricks when the phone has no ffmpeg). Returns {d} or {err,client} */
+async function serverTool(op,extra){
   try{
     const r=await fetch('/api/tool',{method:'POST',headers:Object.assign({'Content-Type':'application/json'},authH()),body:JSON.stringify(Object.assign({id:cur.id,op},extra||{}))});
-    let d={};try{d=await r.json()}catch(e){throw new Error('Server error ('+r.status+')')}
-    if(d.auth_required){openMail();return}
-    if(!r.ok)throw new Error(d.error||'Tool failed');
-    const it=E('div','nx-it');const tx=E('div','tx');tx.innerHTML='<p class="tt">'+esc(d.title)+'</p><p class="ss">'+esc(String(d.ext).toUpperCase())+' · '+bytes(d.size)+'</p>';
-    const ac=E('div','ac');
-    const sv=E('button','nx-btn sm pri');sv.type='button';sv.textContent='SAVE';sv.onclick=()=>turbo(d);
-    const pv=E('button','nx-btn sm');pv.type='button';pv.textContent='PLAY';pv.onclick=()=>{const keep=cur;quiet=true;try{showRes(d)}finally{quiet=false}toast('Playing the result. Paste the link again to go back.')};
-    ac.append(sv,pv);it.append(tx,ac);g('nxOuts').prepend(it);done(op.toUpperCase()+' ready');
+    let d={};try{d=await r.json()}catch(e){return{err:'Server error ('+r.status+')',client:true}}
+    if(d.auth_required){openMail();return{err:'Sign in first',stop:true}}
+    if(!r.ok)return{err:d.error||'Tool failed',client:true};
+    return{d};
+  }catch(e){return{err:e.message||'Network error',client:true}}
+}
+const seekTo=t=>new Promise(res=>{const f=()=>{vid.removeEventListener('seeked',f);res()};vid.addEventListener('seeked',f);vid.currentTime=t;setTimeout(f,3000)});
+/* CLIP without ffmpeg: record the marked part while it plays (real time) */
+async function clientClip(a,b){
+  const cap=vid.captureStream||vid.mozCaptureStream;
+  if(!window.MediaRecorder||!cap)throw new Error('This phone cannot cut clips here');
+  const mt=['video/mp4;codecs=avc1','video/mp4','video/webm;codecs=vp9,opus','video/webm;codecs=vp8,opus','video/webm'].find(t=>MediaRecorder.isTypeSupported(t))||'';
+  const rec=new MediaRecorder(cap.call(vid),mt?{mimeType:mt,videoBitsPerSecond:6e6}:{});
+  const chunks=[];rec.ondataavailable=e=>{if(e.data&&e.data.size)chunks.push(e.data)};
+  const stopped=new Promise(r=>rec.onstop=r);
+  const wasLoop=loop;loop=false;vid.pause();await seekTo(a);
+  rec.start(400);
+  try{await vid.play()}catch(e){rec.stop();loop=wasLoop;throw new Error('Tap the video once, then try CLIP again')}
+  await new Promise(res=>{const iv=setInterval(()=>{
+    g('nxBt').textContent='Recording clip… '+Math.max(0,Math.ceil(b-vid.currentTime))+'s left (keep this screen open)';
+    if(vid.currentTime>=b||vid.ended||vid.paused){clearInterval(iv);res()}},150)});
+  vid.pause();rec.stop();await stopped;loop=wasLoop;
+  const type=(rec.mimeType||mt||'video/webm');
+  return{blob:new Blob(chunks,{type}),ext:/mp4/.test(type)?'mp4':'webm'};
+}
+/* GIF without ffmpeg: grab frames, 256-colour palette + dither, own GIF encoder */
+function gifEncode(frames,w,h,delayCs){
+  const parts=[];let buf=new Uint8Array(1<<16),n=0;
+  const put=v=>{if(n>=buf.length){parts.push(buf);buf=new Uint8Array(1<<16);n=0}buf[n++]=v};
+  const p16=v=>{put(v&255);put((v>>8)&255)};
+  'GIF89a'.split('').forEach(c=>put(c.charCodeAt(0)));p16(w);p16(h);put(0xF7);put(0);put(0);
+  for(let i=0;i<256;i++){put(Math.round(((i>>5)&7)*255/7));put(Math.round(((i>>2)&7)*255/7));put(Math.round((i&3)*255/3))}
+  put(0x21);put(0xFF);put(0x0B);'NETSCAPE2.0'.split('').forEach(c=>put(c.charCodeAt(0)));put(3);put(1);p16(0);put(0);
+  for(const px of frames){
+    put(0x21);put(0xF9);put(4);put(0);p16(delayCs);put(0);put(0);
+    put(0x2C);p16(0);p16(0);p16(w);p16(h);put(0);put(8);
+    const sub=[];let bits=0,nb=0,cs=9,maxc=511,free=258;const dict=new Map();
+    const out=v=>sub.push(v);
+    const emit=(code,clr)=>{bits|=code<<nb;nb+=cs;while(nb>=8){out(bits&255);bits>>>=8;nb-=8}
+      if(clr){cs=9;maxc=511}else if(free>maxc&&cs<12){cs++;maxc=(1<<cs)-1}};
+    emit(256,false);
+    let pre=px[0];
+    for(let i=1;i<px.length;i++){
+      const k=px[i],key=pre*256+k,v=dict.get(key);
+      if(v!==undefined){pre=v;continue}
+      emit(pre,false);
+      if(free<4096)dict.set(key,free++);else{dict.clear();free=258;emit(256,true)}
+      pre=k;
+    }
+    emit(pre,false);emit(257,false);if(nb>0)out(bits&255);
+    for(let i=0;i<sub.length;i+=255){const len=Math.min(255,sub.length-i);put(len);for(let j=0;j<len;j++)put(sub[i+j])}
+    put(0);
+  }
+  put(0x3B);parts.push(buf.subarray(0,n));
+  return new Blob(parts,{type:'image/gif'});
+}
+async function clientGif(a,b){
+  const len=Math.min(b-a,8),fps=10,N=Math.max(2,Math.round(len*fps)),W=Math.min(360,vid.videoWidth||360),H=Math.round(W*(vid.videoHeight||W)/(vid.videoWidth||W))&~1;
+  if(!vid.videoWidth)throw new Error('GIF needs a video picture');
+  const c=document.createElement('canvas');c.width=W;c.height=H;const x=c.getContext('2d',{willReadFrequently:true});
+  const BY=[0,8,2,10,12,4,14,6,3,11,1,9,15,7,13,5],frames=[];vid.pause();const was=vid.currentTime;
+  for(let i=0;i<N;i++){
+    g('nxBt').textContent='Making GIF… '+Math.round(i/N*100)+'%';
+    await seekTo(a+i/fps);x.drawImage(vid,0,0,W,H);const im=x.getImageData(0,0,W,H).data,px=new Uint8Array(W*H);
+    for(let p=0,j=0;p<px.length;p++,j+=4){
+      const t=(BY[((p%W)&3)+(((p/W)|0)&3)*4]-7.5)*3.2;
+      const r=Math.max(0,Math.min(255,im[j]+t)),gg=Math.max(0,Math.min(255,im[j+1]+t)),bl=Math.max(0,Math.min(255,im[j+2]+t*1.5));
+      px[p]=((r*7/255+.5)|0)<<5|((gg*7/255+.5)|0)<<2|((bl*3/255+.5)|0);
+    }
+    frames.push(px);
+  }
+  vid.currentTime=was;
+  return gifEncode(frames,W,H,Math.round(100/fps));
+}
+async function labTool(op,extra){
+  if(!cur)return;
+  busy('Processing '+op.toUpperCase()+'…');
+  try{
+    const r=await serverTool(op,extra);
+    if(r.stop)return;
+    if(r.d){addOut(r.d,r.d.note==='m4a'?'sound only (M4A)':'');done(op.toUpperCase()+' ready');return}
+    // the server could not do it (no ffmpeg on the phone): do it inside the page
+    if(op==='clip'){const o=await clientClip(extra.start,extra.end);await saveMade(o.blob,o.ext,'Clip');done('CLIP ready');return}
+    if(op==='gif'){const b=await clientGif(extra.start,extra.end);await saveMade(b,'gif','GIF');done('GIF ready');return}
+    throw new Error(r.err||'Tool failed');
   }catch(e){toast(e.message,'bad');fail()}
-  finally{bz.classList.remove('on')}
+  finally{unbusy()}
 }
 async function labDo(k){
   if(!cur)return;
@@ -279,14 +377,18 @@ async function labDo(k){
     return copy(u).then(()=>toast('Link copied. It works while the video is still on the server.','ok'))}
   if(k==='intel')return intel();
   const ok=mark.a!=null&&mark.b!=null&&mark.b>mark.a;
-  if(k==='clip'||k==='gif'){if(!ok)return toast('Mark IN and OUT first (keys I and O)','bad');return toolCall(k,{start:mark.a,end:mark.b})}
-  if(k==='mp3')return toolCall('mp3',ok?{start:mark.a,end:mark.b}:{});
-  if(k==='mute')return toolCall('mute');
+  if(k==='clip'||k==='gif'){if(!ok)return toast('Mark IN and OUT first (keys I and O)','bad');return labTool(k,{start:mark.a,end:mark.b})}
+  if(k==='mp3')return labTool('mp3',ok?{start:mark.a,end:mark.b}:{});
+  if(k==='mute')return labTool('mute');
 }
-function snap(){
+async function snap(){
   if(!vid.videoWidth)return toast('Snapshot needs a video picture','bad');
   const c=document.createElement('canvas');c.width=vid.videoWidth;c.height=vid.videoHeight;
-  try{c.getContext('2d').drawImage(vid,0,0);c.toBlob(b=>{if(b){saveBlob(b,safeName(cur.title)+'-'+ft(vid.currentTime).replace(':','m')+'s.png');toast('Snapshot saved','ok');buzz(20)}},'image/png')}catch(e){toast('Snapshot failed','bad')}
+  try{
+    c.getContext('2d').drawImage(vid,0,0);
+    const b=await new Promise(r=>c.toBlob(r,'image/png'));if(!b)throw 0;
+    await saveMade(b,'png','Snapshot '+ft(vid.currentTime).replace(':','m')+'s');toast('Snapshot saved','ok');buzz(20);
+  }catch(e){toast('Snapshot failed','bad')}
 }
 async function intel(){
   const box=g('nxIntel');if(box.classList.contains('on')){box.classList.remove('on');return}
@@ -386,7 +488,7 @@ async function fetchOne(it){
     catch(e){it.s='bad';it.err='No connection';return}
     if(r.status===401){g('lock').style.display='grid';it.s='bad';it.err='Password needed';B.stop=true;return}
     if(d.auth_required){openMail();it.s='q';B.stop=true;return}
-    if(d.adult_required){it.s='bad';it.err='Sign in to download 18+ video, then use SINGLE mode to confirm your age.';return}
+    if(d.adult_required){it.s='bad';it.err='Needs the 18+ check: use the SINGLE page for this link';return}
     if(r.status===429||(r.status===503&&/busy|storage/i.test(d.error||''))){
       const w=r.status===429?45:20;for(let s=w;s>0&&!B.stop;s--){it.note='Waiting '+s+'s (server limit)…';renderBatch();await sleep(1000)}it.note='';continue}
     if(!r.ok){it.s='bad';it.err=d.error||'Failed';return}
@@ -423,8 +525,40 @@ hud.innerHTML='<div class="in"><p class="cap">System</p><div class="nx-grid">'+
  '<div class="nx-stat"><small>SAVED (TURBO)</small><b id="hB">0 B</b><span id="hBs"></span></div>'+
  '<div class="nx-stat"><small>ENGINE</small><b id="hE">--</b><span id="hEs"></span></div>'+
  '<div class="nx-stat"><small>THIS DEVICE</small><b id="hD">--</b><span id="hDs"></span></div>'+
+ '<div class="nx-stat wide"><small>DEVICE DETAILS (PHONE / PC)</small><div id="hDet" class="nx-det"></div></div>'+
  '</div></div>';
 g('card').after(hud);
+/* full details of this phone / PC (browser side) + the machine the app runs on (server side) */
+const fmtMB=v=>v==null?'-':(v>=1024?(v/1024).toFixed(1)+' GB':Math.round(v)+' MB');
+function clientDetails(){
+  const n=navigator,c=n.connection||{},ua=n.userAgent||'',u=n.userAgentData;
+  let os='-',br='-';
+  if(/Android\s([\d.]+)/.test(ua))os='Android '+RegExp.$1;else if(/Windows NT ([\d.]+)/.test(ua))os='Windows '+({'10.0':'10/11','6.3':'8.1','6.2':'8','6.1':'7'}[RegExp.$1]||RegExp.$1);else if(/iPhone OS ([\d_]+)/.test(ua))os='iOS '+RegExp.$1.replace(/_/g,'.');else if(/Mac OS X ([\d_]+)/.test(ua))os='macOS '+RegExp.$1.replace(/_/g,'.');else if(/Linux/.test(ua))os='Linux';
+  if(/Edg\/([\d.]+)/.test(ua))br='Edge '+RegExp.$1.split('.')[0];else if(/Chrome\/([\d.]+)/.test(ua))br=(/wv\)/.test(ua)?'Android WebView ':'Chrome ')+RegExp.$1.split('.')[0];else if(/Firefox\/([\d.]+)/.test(ua))br='Firefox '+RegExp.$1.split('.')[0];else if(/Version\/([\d.]+).*Safari/.test(ua))br='Safari '+RegExp.$1;
+  const kind=/Mobi|Android|iPhone|iPad/.test(ua)?'Phone / tablet':'Computer';
+  const rows=[['Type',kind],['Operating system',os],['Browser / engine',br],['CPU threads',n.hardwareConcurrency||'-'],['RAM (approx.)',n.deviceMemory?n.deviceMemory+' GB':'-'],
+    ['Screen',screen.width+' × '+screen.height+' px'],['Window',innerWidth+' × '+innerHeight+' px'],['Pixel ratio',(window.devicePixelRatio||1)+'x'],['Colour depth',screen.colorDepth+' bit'],
+    ['Touch points',n.maxTouchPoints||0],['Language',n.language||'-'],['Time zone',(Intl.DateTimeFormat().resolvedOptions().timeZone)||'-'],
+    ['Connection',(c.effectiveType||'-')+(c.downlink?' · '+c.downlink+' Mbps':'')+(c.rtt?' · '+c.rtt+' ms':'')],['Online',n.onLine?'yes':'no'],['Cookies',n.cookieEnabled?'on':'off']];
+  if(u&&u.platform)rows.splice(2,0,['Platform',u.platform]);
+  return rows;
+}
+let batRow=null;
+if(navigator.getBattery)navigator.getBattery().then(b=>{batRow=['Battery',Math.round(b.level*100)+'%'+(b.charging?' (charging)':'')]}).catch(()=>{});
+function drawDetails(d){
+  const box=g('hDet');if(!box)return;
+  const host=[];
+  if(d.os)host.push(['Runs on',(d.platform==='apk'?'This phone':d.platform==='exe'?'This PC':'Server')+' · '+d.os]);
+  if(d.model)host.push(['Device / name',d.model]);
+  if(d.cpu)host.push(['Processor',d.cpu+(d.arch?' ('+d.arch+')':'')]);
+  if(d.cores)host.push(['CPU cores',d.cores]);
+  if(d.ram_total!=null)host.push(['RAM',fmtMB(d.ram_free)+' free of '+fmtMB(d.ram_total)]);
+  if(d.disk_total!=null)host.push(['Storage',fmtMB(d.disk_free)+' free of '+fmtMB(d.disk_total)]);
+  if(d.python)host.push(['Python / app',d.python+' · v'+d.version]);
+  const rows=clientDetails();if(batRow)rows.push(batRow);
+  const tab=(t,r)=>'<div class="nx-dh">'+t+'</div>'+r.map(x=>'<div class="nx-dr"><span>'+x[0]+'</span><b>'+String(x[1]).replace(/[<>&]/g,'')+'</b></div>').join('');
+  box.innerHTML=tab('THIS SCREEN / BROWSER',rows)+(host.length?tab('MACHINE THE APP RUNS ON',host):'');
+}
 const lat=[];let hudT=0;
 async function hudTick(first){
   if(mode!=='hud'||document.hidden)return;
@@ -435,11 +569,12 @@ async function hudTick(first){
   const c=navigator.connection||{};g('hN').textContent=navigator.onLine?(c.effectiveType||'ONLINE').toUpperCase():'OFFLINE';
   g('hNs').textContent=(c.downlink?c.downlink+' Mbps':'')+(c.saveData?' · data saver':'');
   g('hS').textContent=stats.n;g('hB').textContent=bytes(stats.b);g('hBs').textContent=stats.t>1?'avg '+((stats.b/stats.t)/1048576).toFixed(1)+' MB/s':'';
-  const cores=navigator.hardwareConcurrency||'?',mem=navigator.deviceMemory;let platform=(navigator.userAgentData&&navigator.userAgentData.platform)||navigator.platform||'Device';let model='';try{if(window.AndroidBridge&&AndroidBridge.deviceInfo)model=AndroidBridge.deviceInfo()}catch(e){}g('hD').textContent=model||platform;g('hDs').textContent=cores+' cores · '+(mem?mem+' GB RAM · ':'')+screen.width+'×'+screen.height;
+  const cores=navigator.hardwareConcurrency||'?',mem=navigator.deviceMemory;drawDetails({});g('hD').textContent=cores+' CORES';g('hDs').textContent=(mem?mem+' GB RAM · ':'')+screen.width+'×'+screen.height;
   if(navigator.getBattery)try{const b=await navigator.getBattery();g('hDs').textContent+=' · '+Math.round(b.level*100)+'%'+(b.charging?' ⚡':'')}catch(e){}
   try{const r=await fetch('/api/sys',{headers:authH(),cache:'no-store'});if(r.ok){const j=await r.json();
     const u=j.uptime;g('hU').textContent=u>=3600?Math.floor(u/3600)+'h '+Math.floor(u%3600/60)+'m':Math.floor(u/60)+'m '+(u%60)+'s';g('hUs').textContent='keeps videos '+j.keep_min+' min';
-    g('hF').textContent=j.files;g('hFs').textContent=j.jobs+' parallel jobs';g('hC').textContent=j.cache_max?j.cache_mb+' / '+j.cache_max+' MB':j.cache_mb+' MB · UNLIMITED';g('hCm').style.width=j.cache_max?Math.min(100,j.cache_mb/j.cache_max*100)+'%':'0%';
+    g('hF').textContent=j.files;g('hFs').textContent=j.jobs+' parallel jobs';g('hC').textContent=j.cache_max?(j.cache_mb+' / '+j.cache_max+' MB'):(j.cache_mb+' MB used · UNLIMITED');g('hCm').style.width=(j.cache_max?Math.min(100,j.cache_mb/j.cache_max*100):Math.min(100,(j.cache_mb+j.free_mb)?j.cache_mb/(j.cache_mb+j.free_mb)*100:0))+'%';
+    drawDetails(j.device||{});
     g('hE').textContent=j.engine||'READY';g('hEs').textContent='ffmpeg '+(j.ffmpeg?'ON':'OFF')}}catch(e){}
   clearTimeout(hudT);hudT=setTimeout(hudTick,4000);
 }

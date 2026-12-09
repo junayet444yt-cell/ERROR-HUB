@@ -35,10 +35,12 @@ def get_cffi():
 
 # ---------- settings (all can be changed with Environment Variables on Render) ----------
 PASSWORD = os.environ.get("ACCESS_PASSWORD", "")            # empty = public, set = private
-MAX_MB = int(os.environ.get("MAX_MB", "0"))                   # 0 = no app-imposed single-file cap
+MAX_MB = int(os.environ.get("MAX_MB", "2048"))                # biggest single video
 MAX_MINUTES = int(os.environ.get("MAX_MINUTES", "300"))       # longest video
 TTL = int(os.environ.get("KEEP_MINUTES", "20")) * 60         # how long files stay on the server
-MAX_CACHE_MB = int(os.environ.get("MAX_CACHE_MB", "0"))   # 0 = no application cache cap (physical disk still applies)
+MAX_CACHE_MB = int(os.environ.get("MAX_CACHE_MB", "0"))      # total disk used by saved videos (0 = unlimited)
+MIN_FREE_MB = int(os.environ.get("MIN_FREE_MB", "300"))      # unlimited still keeps this much of the real disk free
+ENHANCE_MAX_MIN = int(os.environ.get("ENHANCE_MAX_MIN", "30"))  # longest video (minutes) that is enhanced to 1080p
 MAX_JOBS = int(os.environ.get("MAX_JOBS", "2"))              # downloads running at the same time
 RATE_MAX = int(os.environ.get("RATE_MAX", "8"))              # requests per person...
 RATE_WINDOW = int(os.environ.get("RATE_WINDOW_MIN", "10")) * 60  # ...per this many minutes
@@ -91,10 +93,8 @@ def security_headers(r):
     r.headers["X-Content-Type-Options"] = "nosniff"
     if request.path in ("/", "/api/status", "/sw.js", "/manifest.webmanifest"):
         r.headers["Cache-Control"] = "no-cache"
-    r.headers["Referrer-Policy"] = "no-referrer"
+    r.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"   # "no-referrer" makes Google sign-in fail with origin_mismatch
     r.headers["X-Frame-Options"] = "DENY"
-    # Google Identity Services popup flow needs opener access on desktop browsers.
-    r.headers["Cross-Origin-Opener-Policy"] = "same-origin-allow-popups"
     r.headers["Content-Security-Policy"] = (
         "default-src 'self'; script-src 'self' 'unsafe-inline' https://accounts.google.com/gsi/client; "
         "style-src 'self' 'unsafe-inline' https://accounts.google.com/gsi/style; font-src 'self' data:; "
@@ -140,7 +140,7 @@ _ctx = threading.local()
 
 def adult_allowed():
     """True when the person has confirmed in the pop-up that they are 18 or older (sent as adult_ok)."""
-    return bool(getattr(_ctx, "adult_ok", False)) and bool(auth_email())
+    return bool(getattr(_ctx, "adult_ok", False))
 ADULT_DOMAINS = (
     "pornhub.com", "xvideos.com", "xnxx.com", "xhamster.com", "redtube.com", "youporn.com", "spankbang.com", "eporner.com",
     "tube8.com", "tnaflix.com", "beeg.com", "motherless.com", "thisvid.com", "hqporner.com", "porn.com", "sex.com", "pornone.com",
@@ -249,7 +249,28 @@ def drop(vid):
 
 
 def cache_size_mb():
-    return sum(os.path.getsize(f) for f in glob.glob(os.path.join(CACHE, "*")) if os.path.isfile(f)) / 1048576
+    total = 0
+    for f in glob.glob(os.path.join(CACHE, "*")):
+        try:
+            if os.path.isfile(f):
+                total += os.path.getsize(f)
+        except OSError:
+            pass
+    return total / 1048576
+
+
+def free_disk_mb():
+    try:
+        return shutil.disk_usage(CACHE).free / 1048576
+    except Exception:
+        return 10 ** 9
+
+
+def cache_full():
+    """True only when there is really no room: the optional MAX_CACHE_MB limit (0 = none) or the disk itself is nearly full."""
+    if MAX_CACHE_MB and cache_size_mb() > MAX_CACHE_MB:
+        return True
+    return free_disk_mb() < MIN_FREE_MB
 
 
 def cleanup():
@@ -263,7 +284,7 @@ def cleanup():
                     os.remove(f)
             except OSError:
                 pass
-        while MAX_CACHE_MB > 0 and cache_size_mb() > MAX_CACHE_MB and files:        # disk full: remove the oldest first
+        while cache_full() and files:        # disk full: remove the oldest first
             drop(min(files, key=lambda k: files[k]["ts"]))
 
 
@@ -300,7 +321,7 @@ if SELF_URL:
 # Sends only: random install id, platform (exe/apk/web), app version, event name, site name (e.g. youtube.com), error kind.
 # Never sends video links, IP addresses or personal data. Off unless TELEMETRY_URL is set. User opt-out: NO_TELEMETRY=1
 # or an empty file called "no-telemetry" inside the app data folder.
-APP_VERSION = os.environ.get("ERRORHUB_VERSION", "30")
+APP_VERSION = os.environ.get("ERRORHUB_VERSION", "54")
 PLATFORM = os.environ.get("ERRORHUB_PLATFORM", "web")          # exe / apk / web
 DATA_DIR = os.environ.get("DATA_DIR") or os.path.join(tempfile.gettempdir(), "errorhub-data")
 os.makedirs(DATA_DIR, exist_ok=True)
@@ -344,7 +365,7 @@ EMAIL_ON = bool(AUTH_URL and AUTH_KEY) and os.environ.get("EMAIL_VERIFY", "1") !
 GOOGLE_CLIENT_ID = (os.environ.get("GOOGLE_CLIENT_ID") or "121876961588-grelpccf8ekdcegd376j9manas9tg202.apps.googleusercontent.com").strip()                           # "Sign in with Google" (see README)
 GOOGLE_ANDROID_ID = os.environ.get("GOOGLE_ANDROID_CLIENT_ID") or "121876961588-2kvudm77p7ra164nmi69ov1ik829t78f.apps.googleusercontent.com"   # Android client of the same project
 GOOGLE_ON = bool(GOOGLE_CLIENT_ID) and os.environ.get("GOOGLE_LOGIN", "1") != "0"
-AUTH_ON = EMAIL_ON  # ordinary downloads remain available as guest; adult downloads require a verified Google/e-mail account
+AUTH_ON = EMAIL_ON   # the login gate needs the e-mail Worker; Google login is an optional extra (profile) and never locks anybody out
 # Key that signs the tokens we issue ourselves after a Google login (set SECRET_KEY so logins survive a restart).
 LOCAL_KEY = os.environ.get("SECRET_KEY") or AUTH_KEY or secrets.token_hex(32)
 
@@ -365,7 +386,7 @@ def auth_email():
                 return email
         return None
     except Exception:
-        return (session.get("user_email") or "").lower() or None
+        return None
 
 
 def auth_ok():
@@ -616,15 +637,8 @@ def download_direct(url, vid, referer="https://x.com/"):
     ctype = (r.headers.get_content_type() or "").lower()
     if not (ctype.startswith("video/") or ctype in ("application/octet-stream", "application/mp4", "binary/octet-stream")):
         raise RuntimeError("link is not a video file (%s)" % ctype)
-    # Keep the real container extension where possible; X media is normally MP4.
-    suffix = os.path.splitext(urlparse(r.geturl()).path)[1].lower()
-    ctype_ext = {"video/mp4": ".mp4", "application/mp4": ".mp4",
-                 "video/webm": ".webm", "video/quicktime": ".mov",
-                 "video/x-m4v": ".m4v", "video/3gpp": ".3gp"}.get(ctype, "")
-    ext = ctype_ext or (suffix if suffix in (".mp4", ".webm", ".mov", ".m4v", ".3gp") else ".mp4")
-    path = os.path.join(CACHE, vid + ext)
-    total = 0
-    limit = MAX_MB * 1024 * 1024 if MAX_MB > 0 else None  # 0 means no app-imposed file-size cap
+    path = os.path.join(CACHE, vid + ".mp4")
+    total, limit = 0, MAX_MB * 1024 * 1024
     try:
         with open(path, "wb") as f:
             while True:
@@ -632,20 +646,13 @@ def download_direct(url, vid, referer="https://x.com/"):
                 if not chunk:
                     break
                 total += len(chunk)
-                if limit is not None and total > limit:
+                if total > limit:
                     raise RuntimeError("video is bigger than the %d MB limit" % MAX_MB)
                 f.write(chunk)
-        if total == 0:
-            raise RuntimeError("X returned an empty video file. The post may be restricted or its media link may have expired.")
     except Exception:
         if os.path.exists(path):
             os.remove(path)
         raise
-    finally:
-        try:
-            r.close()
-        except Exception:
-            pass
     return path
 
 
@@ -714,11 +721,14 @@ def build_format(q, has_ffmpeg):
     if q == "audio":
         return "ba[ext=m4a]/ba/b"
     h = "" if q == "best" else "[height<=%s]" % q
-    if not has_ffmpeg:  # without ffmpeg only a combined stream can be saved; this can limit YouTube to 720p
+    if not has_ffmpeg:  # no ffmpeg (Android): only ready-made single files
         return "b%s[ext=mp4]/b%s/b[ext=mp4]/b" % (h, h)
-    # Prefer the best video-only stream at the requested height plus best audio, then
-    # fall back to a combined stream. Do not prefer progressive MP4: it often caps at 720p.
-    return "bv*%(h)s+ba/b%(h)s/bv*+ba/b" % {"h": h}
+    if q == "best":     # true best (4K needs VP9/AV1, so do not force mp4 here)
+        return "bv*+ba/b"
+    if int(q) > 1080:   # 1440p / 4K only exist as VP9/AV1 (not mp4)
+        return "bv*[height<=%s]+ba/b[height<=%s]/bv*+ba/b" % (q, q)
+    return ("bv*%(h)s[ext=mp4]+ba[ext=m4a]/b%(h)s[ext=mp4]/bv*%(h)s+ba/b%(h)s/"
+            "bv*[ext=mp4]+ba[ext=m4a]/b[ext=mp4]/bv*+ba/b") % {"h": h}
 
 
 def _ydl(url, vid, headers=None, yt_clients=None, quality="1080", fmt=None):
@@ -742,10 +752,9 @@ def _ydl(url, vid, headers=None, yt_clients=None, quality="1080", fmt=None):
         "socket_timeout": 30,
         "retries": 3,
         "concurrent_fragment_downloads": 16,
+        "max_filesize": MAX_MB * 1024 * 1024,
         "http_headers": {"User-Agent": UA, **(headers or {})},
     }
-    if MAX_MB > 0:
-        opts["max_filesize"] = MAX_MB * 1024 * 1024
     if get_cffi():  # look like a real Chrome browser so Cloudflare lets us in
         try:
             from yt_dlp.networking.impersonate import ImpersonateTarget
@@ -882,7 +891,7 @@ def on_error(e):
 @app.route("/api/status")
 def status():
     return jsonify(need=bool(PASSWORD), ok=bool(session.get("ok")) or not PASSWORD, contact=CONTACT,
-                   blocked=BLOCKED_NAMES, max_mb=MAX_MB or None, email_required=AUTH_ON, google=GOOGLE_ON, ffmpeg=bool(shutil.which("ffmpeg")),
+                   blocked=BLOCKED_NAMES, max_mb=MAX_MB, email_required=AUTH_ON, google=GOOGLE_ON, ffmpeg=bool(shutil.which("ffmpeg")),
                    js=bool(os.environ.get("QJS_PATH") or shutil.which("deno") or shutil.which("node")), stats=bool(TEL_URL))
 
 
@@ -913,40 +922,93 @@ def best_title(info):
     return t
 
 
-def reply(vid, info, alts, host="", quality=""):
+def probe_size(path):
+    """(width, height) of the first video stream, or (None, None)."""
+    exe = shutil.which("ffprobe")
+    if not exe:
+        return None, None
+    try:
+        out = subprocess.run([exe, "-v", "error", "-select_streams", "v:0", "-show_entries", "stream=width,height", "-of", "csv=p=0:s=x", path],
+                             capture_output=True, text=True, timeout=25,
+                             creationflags=0x08000000 if os.name == "nt" else 0).stdout.strip().splitlines()
+        w, h = out[0].split("x")[:2]
+        return int(w), int(h)
+    except Exception:
+        return None, None
+
+
+def enhance_to_1080(path, duration=None):
+    """Low-quality result (e.g. 360p / 480p / 720p)? Re-render it at 1080p: high-quality Lanczos upscale + gentle
+    de-noise + sharpening (ffmpeg). This makes the picture bigger and cleaner, it cannot invent real detail like an AI
+    model would. Returns (new_path, new_height); on any problem the original file is kept."""
+    exe = shutil.which("ffmpeg")
+    if not exe or not path or not os.path.exists(path):
+        return path, None
+    w, h = probe_size(path)
+    if not w or not h:
+        return path, None
+    short = min(w, h)
+    if short >= 1080:
+        return path, None
+    if duration and duration > ENHANCE_MAX_MIN * 60:
+        return path, None
+    scale = "scale=-2:1080:flags=lanczos" if w >= h else "scale=1080:-2:flags=lanczos"   # 1080p for landscape and for vertical clips
+    vf = "hqdn3d=1.2:1.2:4:4," + scale + ",unsharp=5:5:0.7:3:3:0.3,format=yuv420p"
+    out = os.path.splitext(path)[0] + ".hd.mp4"
+    cmd = [exe, "-y", "-v", "error", "-nostdin", "-i", path, "-map", "0:v:0", "-map", "0:a?", "-vf", vf,
+           "-c:v", "libx264", "-preset", "veryfast", "-crf", "19", "-c:a", "copy" if path.lower().endswith((".mp4", ".m4v", ".mov")) else "aac",
+           "-movflags", "+faststart", out]
+    try:
+        r = subprocess.run(cmd, capture_output=True, text=True, timeout=1500, creationflags=0x08000000 if os.name == "nt" else 0)
+        if r.returncode != 0 or not os.path.exists(out) or os.path.getsize(out) == 0:   # e.g. audio codec cannot go into mp4: retry with AAC
+            cmd[cmd.index("-c:a") + 1] = "aac"
+            r = subprocess.run(cmd, capture_output=True, text=True, timeout=1500, creationflags=0x08000000 if os.name == "nt" else 0)
+        if r.returncode == 0 and os.path.exists(out) and os.path.getsize(out) > 0:
+            try: os.remove(path)
+            except OSError: pass
+            return out, (1080 if w >= h else h * 1080 // w)
+    except Exception:
+        pass
+    try:
+        if os.path.exists(out): os.remove(out)
+    except OSError:
+        pass
+    return path, None
+
+
+def reply(vid, info, alts, host="", quality="", enhance=False):
     found = [f for f in glob.glob(os.path.join(CACHE, vid + ".*")) if not f.endswith((".part", ".ytdl"))]
     if not found:
         drop(vid)
-        return jsonify(error="Video file not found (the source may be unavailable or the server ran out of disk space)."), 400
+        return jsonify(error="Video file not found (it may be too large - limit %d MB)." % MAX_MB), 400
     path = max(found, key=os.path.getsize)
     title = best_title(info)
     mine = info.get("duration") or probe_duration(path)
+    enhanced = False
+    new_h = None
+    if enhance and path.lower().rsplit(".", 1)[-1] not in ("mp3", "m4a", "opus", "ogg", "wav", "gif"):
+        path, new_h = enhance_to_1080(path, mine)
+        enhanced = bool(new_h)
     others = []
     for i, (u, r, d) in enumerate(alts[:6]):  # other videos found on the same page (not the one we are returning)
         if mine and d and abs(d - mine) < 2:
             continue
         others.append({"n": i, "dur": d})
     with lock:
-        files[vid] = {"path": path, "title": title, "ts": time.time(), "alts": alts[:6], "host": host,
-                      "adult": bool(adult_reason(info) or adult_url(info.get("webpage_url") or ""))}
+        files[vid] = {"path": path, "title": title, "ts": time.time(), "alts": alts[:6], "host": host}
     track("fetch_ok", host)
     ext = os.path.splitext(path)[1].lstrip(".").lower()
     is_audio = ext in ("mp3", "m4a", "opus", "ogg", "wav")
     return jsonify(id=vid, url="/media/" + vid, title=title, thumbnail=info.get("thumbnail"),
                    duration=mine, size=os.path.getsize(path), others=others,
-                   height=None if is_audio else info.get("height"), ext=ext, audio=is_audio, asked=quality)
+                   height=None if is_audio else (new_h or info.get("height")), ext=ext, audio=is_audio, asked=quality,
+                   enhanced=enhanced)
 
 
 @app.route("/api/auth/status")
 def auth_status():
     return jsonify(required=AUTH_ON, ok=auth_ok(), email=auth_email() or "",
                    email_login=EMAIL_ON, google_client_id=GOOGLE_CLIENT_ID if GOOGLE_ON else "")
-
-
-@app.route("/api/auth/logout", methods=["POST"])
-def auth_logout():
-    session.pop("user_email", None)
-    return jsonify(ok=True)
 
 
 @app.route("/api/auth/start", methods=["POST"])
@@ -968,9 +1030,6 @@ def auth_verify():
         return jsonify(error="Too many requests. Please wait a few minutes."), 429
     body = request.get_json(silent=True) or {}
     code, d = _worker_post("/auth/verify", {"email": str(body.get("email") or "")[:254], "code": str(body.get("code") or "")[:12]})
-    if code == 200 and d.get("token"):
-        session.permanent = True
-        session["user_email"] = str(d.get("email") or body.get("email") or "").lower()
     return jsonify(d), code
 
 
@@ -999,8 +1058,6 @@ def auth_google():
     if not ok:
         return jsonify(error="This Google login is not valid for this site."), 401
     exp = int((time.time() + 30 * 24 * 3600) * 1000)
-    session.permanent = True
-    session["user_email"] = email
     track("google_login", "google")
     return jsonify(ok=True, token=email + "|" + str(exp) + "|" + _sign(LOCAL_KEY, email, exp), email=email,
                    name=str(info.get("name") or "")[:80], picture=str(info.get("picture") or "")[:300])
@@ -1012,6 +1069,7 @@ def alt():
     if not auth_ok():
         return jsonify(error="Please sign in first.", auth_required=True), 403
     body = request.get_json(silent=True) or {}
+    b = body
     item = files.get(str(body.get("id") or ""))
     try:
         u, r, d = item["alts"][int(body.get("n"))]
@@ -1019,8 +1077,8 @@ def alt():
         return jsonify(error="That choice expired. Paste the link again."), 400
     if not rate_ok("fetch"):
         return jsonify(error="Too many requests. Please wait a few minutes and try again."), 429
-    if MAX_CACHE_MB > 0 and cache_size_mb() >= MAX_CACHE_MB:
-        return jsonify(error="Server storage limit reached. Remove old files or increase MAX_CACHE_MB."), 503
+    if cache_full():
+        return jsonify(error="Server storage is full right now. Try again in a few minutes."), 503
     if not slots.acquire(blocking=False):
         return jsonify(error="Server is busy with other downloads. Try again in a minute."), 503
     try:
@@ -1030,7 +1088,7 @@ def alt():
         except Exception as e:
             drop(vid)
             return jsonify(error="Could not get that video: " + re.sub(r"\s+", " ", str(e).replace("ERROR: ", ""))[:160]), 400
-        return reply(vid, info, item["alts"], item.get("host", ""))
+        return reply(vid, info, item["alts"], item.get("host", ""), "1080", enhance=(b.get("enhance", True) is not False))
     finally:
         slots.release()
 
@@ -1135,6 +1193,8 @@ def fix_reddit_url(url):
 @app.route("/api/extract", methods=["POST"])
 @need_auth
 def fetch():
+    if not auth_ok():
+        return jsonify(error="Please sign in first.", auth_required=True), 403
     body = request.get_json(silent=True) or {}
     _ctx.adult_ok = bool(body.get("adult_ok"))
     url = str(body.get("url") or "").strip()
@@ -1151,8 +1211,6 @@ def fetch():
         return jsonify(error="Invalid link. Paste the full link starting with http:// or https://"), 400
     if BLOCKED and is_blocked(url):
         return jsonify(error=BLOCK_MSG), 403
-    if adult_url(url) and not auth_email():
-        return jsonify(error="Sign in to download 18+ video.", auth_required=True), 403
     if adult_url(url) and not adult_allowed():
         return jsonify(error=ADULT_MSG, adult_required=True), 403
     if not rate_ok("fetch"):
@@ -1168,18 +1226,17 @@ def fetch():
             url, fb_direct = facebook_preview(url)
     if (BLOCKED and is_blocked(url)) or False:   # a short link may have turned into a blocked site
         return jsonify(error=BLOCK_MSG), 403
-    if adult_url(url) and not auth_email():
-        return jsonify(error="Sign in to download 18+ video.", auth_required=True), 403
     if adult_url(url) and not adult_allowed():
         return jsonify(error=ADULT_MSG, adult_required=True), 403
     quality = pick_quality(body.get("quality"))
+    want_hd = body.get("enhance", True) is not False   # "Enhance to 1080p" switch (on by default)
     ref_in = str(body.get("referer") or "").strip()
     if ref_in and (len(ref_in) > 2000 or not url_is_safe(ref_in)):
         ref_in = ""
 
     cleanup()
-    if MAX_CACHE_MB > 0 and cache_size_mb() >= MAX_CACHE_MB:
-        return jsonify(error="Server storage limit reached. Remove old files or increase MAX_CACHE_MB."), 503
+    if cache_full():
+        return jsonify(error="Server storage is full right now. Try again in a few minutes."), 503
     if not slots.acquire(blocking=False):
         return jsonify(error="Server is busy with other downloads. Try again in a minute."), 503
     try:
@@ -1285,12 +1342,10 @@ def fetch():
         if BLOCKED and str(info.get("extractor_key", "")).lower().startswith(BLOCKED_EXTRACTORS):
             drop(vid)
             return jsonify(error=BLOCK_MSG), 403
-        return reply(vid, info, alts, site_of(url), quality)
+        return reply(vid, info, alts, site_of(url), quality, enhance=want_hd and quality in ("best", "1080", "1440", "2160"))
     except AdultBlocked as ab:
         drop(vid)
         track("fetch_fail", site_of(url), "adult_asked")
-        if not auth_email():
-            return jsonify(error="Sign in to download 18+ video.", auth_required=True), 403
         return jsonify(error=ADULT_MSG, adult_required=True), 403
     finally:
         slots.release()
@@ -1317,13 +1372,9 @@ def download_header(title, ext):
 @app.route("/media/<vid>")
 @need_auth
 def media(vid):
-    if not auth_ok():
-        return "Please sign in first.", 403
     item = files.get(vid)
     if not item or not os.path.exists(item["path"]):
         return "File expired. Paste the link again.", 404
-    if item.get("adult") and not auth_email():
-        return "Sign in to download 18+ video.", 403
     item["ts"] = time.time()  # still in use: keep it
     rng = request.headers.get("Range", "")
     if request.args.get("dl") == "1" and (not rng or rng.startswith("bytes=0-")):
@@ -1352,6 +1403,57 @@ def _item_or_404(vid):
     return item
 
 
+def device_info():
+    """Details of the machine the server runs on (your PC for the Windows app, your phone for the Android app)."""
+    import platform
+    d = {"platform": PLATFORM, "os": "", "arch": platform.machine(), "python": platform.python_version(), "cpu": "", "cores": os.cpu_count(),
+         "ram_total": None, "ram_free": None, "disk_total": None, "disk_free": None, "model": "", "version": APP_VERSION}
+    try:
+        d["os"] = (("Android " if ANDROID else "") + platform.system() + " " + platform.release()).strip()
+        d["cpu"] = platform.processor() or ""
+        if ANDROID:
+            for k in ("ro.product.manufacturer", "ro.product.model"):
+                try:
+                    v = subprocess.run(["getprop", k], capture_output=True, text=True, timeout=3).stdout.strip()
+                    d["model"] = (d["model"] + " " + v).strip() if v else d["model"]
+                except Exception:
+                    pass
+        else:
+            d["model"] = platform.node()
+    except Exception:
+        pass
+    try:                                              # RAM (Linux / Android: /proc/meminfo)
+        with open("/proc/meminfo") as f:
+            mi = {ln.split(":")[0]: int(ln.split()[1]) for ln in f if ":" in ln}
+        d["ram_total"] = mi.get("MemTotal", 0) // 1024
+        d["ram_free"] = mi.get("MemAvailable", mi.get("MemFree", 0)) // 1024
+        if not d["cpu"]:
+            with open("/proc/cpuinfo") as f:
+                for ln in f:
+                    if ln.lower().startswith(("model name", "hardware")):
+                        d["cpu"] = ln.split(":", 1)[1].strip(); break
+    except Exception:
+        pass
+    if d["ram_total"] is None and os.name == "nt":    # RAM (Windows)
+        try:
+            import ctypes
+            class MS(ctypes.Structure):
+                _fields_ = [("l", ctypes.c_ulong), ("load", ctypes.c_ulong), ("tp", ctypes.c_ulonglong), ("ap", ctypes.c_ulonglong),
+                            ("tpf", ctypes.c_ulonglong), ("apf", ctypes.c_ulonglong), ("tv", ctypes.c_ulonglong), ("av", ctypes.c_ulonglong),
+                            ("ae", ctypes.c_ulonglong)]
+            ms = MS(); ms.l = ctypes.sizeof(MS)
+            ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(ms))
+            d["ram_total"], d["ram_free"] = ms.tp // 1048576, ms.ap // 1048576
+        except Exception:
+            pass
+    try:
+        du = shutil.disk_usage(CACHE)
+        d["disk_total"], d["disk_free"] = du.total // 1048576, du.free // 1048576
+    except Exception:
+        pass
+    return d
+
+
 @app.route("/api/sys")
 @need_auth
 def sys_info():
@@ -1363,8 +1465,9 @@ def sys_info():
         pass
     with lock:
         n = len(files)
-    return jsonify(uptime=int(time.time() - START_TS), files=n, cache_mb=round(cache_size_mb(), 1), cache_max=MAX_CACHE_MB or None,
-                   keep_min=TTL // 60, jobs=MAX_JOBS, ffmpeg=bool(shutil.which("ffmpeg")), engine=ver, max_mb=MAX_MB or None)
+    dev = device_info()
+    return jsonify(device=dev, uptime=int(time.time() - START_TS), files=n, cache_mb=round(cache_size_mb(), 1), cache_max=MAX_CACHE_MB, free_mb=round(free_disk_mb(), 1),
+                   keep_min=TTL // 60, jobs=MAX_JOBS, ffmpeg=bool(shutil.which("ffmpeg")), engine=ver, max_mb=MAX_MB)
 
 
 @app.route("/api/probe/<vid>")
@@ -1407,6 +1510,100 @@ def probe_media(vid):
     return jsonify(out)
 
 
+# ---------- tools that work WITHOUT ffmpeg (phone): MP4 track hiding + saving files made in the page ----------
+def _boxes(buf, start, end):
+    """Yield (type, box_start, box_end, header_size) for the MP4 boxes between start and end."""
+    pos = start
+    while pos + 8 <= end:
+        size = int.from_bytes(buf[pos:pos + 4], "big")
+        typ = bytes(buf[pos + 4:pos + 8])
+        hdr = 8
+        if size == 1 and pos + 16 <= end:
+            size = int.from_bytes(buf[pos + 8:pos + 16], "big"); hdr = 16
+        elif size == 0:
+            size = end - pos
+        if size < hdr or pos + size > end:
+            return
+        yield typ, pos, pos + size, hdr
+        pos += size
+
+
+def mp4_hide_tracks(src, dst, hide):
+    """Copy an MP4/M4A/MOV file and turn every track whose handler is `hide` ('soun' = sound, 'vide' = picture) into a
+    'free' box (same size, so nothing else moves and the file stays valid). Works without ffmpeg. Returns True/False."""
+    with open(src, "rb") as f:
+        head = f.read(12)
+        if head[4:8] not in (b"ftyp", b"moov", b"mdat", b"free", b"wide"):
+            return False
+        f.seek(0, 2); total = f.tell(); f.seek(0)
+        pos, moov = 0, None
+        while pos + 8 <= total:
+            f.seek(pos); h = f.read(16)
+            size = int.from_bytes(h[:4], "big"); typ = h[4:8]; hdr = 8
+            if size == 1: size = int.from_bytes(h[8:16], "big"); hdr = 16
+            elif size == 0: size = total - pos
+            if size < hdr: return False
+            if typ == b"moov":
+                moov = (pos, size); break
+            pos += size
+        if not moov or moov[1] > 200 * 1048576:
+            return False
+        f.seek(moov[0]); buf = bytearray(f.read(moov[1]))
+    changed = 0
+    for typ, a, b, hdr in _boxes(buf, 8 if buf[:4] != b"\x00\x00\x00\x01" else 16, len(buf)):
+        if typ != b"trak":
+            continue
+        handler = None
+        for t2, a2, b2, h2 in _boxes(buf, a + hdr, b):
+            if t2 == b"mdia":
+                for t3, a3, b3, h3 in _boxes(buf, a2 + h2, b2):
+                    if t3 == b"hdlr":
+                        handler = bytes(buf[a3 + h3 + 8:a3 + h3 + 12])
+        if handler == hide:
+            buf[a + 4:a + 8] = b"free"; changed += 1
+    if not changed:
+        return False
+    shutil.copyfile(src, dst)
+    with open(dst, "r+b") as f:
+        f.seek(moov[0]); f.write(bytes(buf))
+    return True
+
+
+@app.route("/api/blob", methods=["POST"])
+@need_auth
+def save_blob():
+    """A file made inside the page (snapshot, clip, GIF) is stored here so the phone app can save it into Downloads."""
+    if not auth_ok():
+        return jsonify(error="Please sign in first.", auth_required=True), 403
+    ext = (request.args.get("ext") or "").lower().lstrip(".")
+    if ext not in ("png", "jpg", "webm", "mp4", "gif"):
+        return jsonify(error="Unsupported file type."), 400
+    label = clean_title(request.args.get("label") or "Result")
+    src = files.get(request.args.get("id") or "") or {}
+    if cache_full():
+        return jsonify(error="Server storage is full right now. Try again in a few minutes."), 503
+    new = uuid.uuid4().hex[:12]
+    out = os.path.join(CACHE, new + "." + ext)
+    n = 0
+    with open(out, "wb") as f:
+        while True:
+            chunk = request.stream.read(1 << 20)
+            if not chunk:
+                break
+            n += len(chunk)
+            if MAX_MB and n > MAX_MB * 1048576:
+                f.close(); drop(new)
+                return jsonify(error="The result is larger than the %d MB limit." % MAX_MB), 400
+            f.write(chunk)
+    if n == 0:
+        drop(new)
+        return jsonify(error="Empty file."), 400
+    title = clean_title("%s - %s" % (label, src.get("title", "video")))
+    with lock:
+        files[new] = {"path": out, "title": title, "ts": time.time(), "alts": [], "host": src.get("host", "")}
+    return jsonify(id=new, url="/media/" + new, title=title, size=n, ext=ext, audio=False, duration=None, height=None, asked="", thumbnail=None, others=[])
+
+
 @app.route("/api/tool", methods=["POST"])
 @need_auth
 def media_tool():
@@ -1420,8 +1617,24 @@ def media_tool():
     if not item:
         return jsonify(error="File expired. Paste the link again."), 404
     exe = shutil.which("ffmpeg")
+    if not exe and op in ("mute", "mp3"):      # phone without ffmpeg: hide the sound / picture track inside the MP4 itself
+        new = uuid.uuid4().hex[:12]
+        ext = "mp4" if op == "mute" else "m4a"
+        out = os.path.join(CACHE, new + "." + ext)
+        try:
+            ok = mp4_hide_tracks(item["path"], out, b"soun" if op == "mute" else b"vide")
+        except Exception:
+            ok = False
+        if not ok:
+            drop(new)
+            return jsonify(error="This tool needs ffmpeg for this kind of file (it only works without ffmpeg on MP4 files that have the track).", client=True), 501
+        title = clean_title("%s - %s" % ("Muted" if op == "mute" else "Audio", item["title"]))
+        with lock:
+            files[new] = {"path": out, "title": title, "ts": time.time(), "alts": [], "host": item.get("host", "")}
+        return jsonify(id=new, url="/media/" + new, title=title, size=os.path.getsize(out), ext=ext, audio=(op == "mp3"),
+                       duration=None, height=None, asked="", thumbnail=None, others=[], note="m4a" if op == "mp3" else "")
     if not exe:
-        return jsonify(error="ffmpeg is not available on this machine, so this tool cannot run here."), 501
+        return jsonify(error="ffmpeg is not available on this machine.", client=True), 501
     if not rate_ok("tool"):
         return jsonify(error="Too many tool requests. Please wait a few minutes and try again."), 429
     src = item["path"]
@@ -1443,8 +1656,8 @@ def media_tool():
         length = min(length, 15.0)
     if op == "clip":
         length = min(length, 1800.0)
-    if MAX_CACHE_MB > 0 and cache_size_mb() >= MAX_CACHE_MB:
-        return jsonify(error="Server storage limit reached. Remove old files or increase MAX_CACHE_MB."), 503
+    if cache_full():
+        return jsonify(error="Server storage is full right now. Try again in a few minutes."), 503
     if not slots.acquire(blocking=False):
         return jsonify(error="Server is busy with other jobs. Try again in a minute."), 503
     new = uuid.uuid4().hex[:12]
@@ -1464,7 +1677,7 @@ def media_tool():
         if r.returncode != 0 or not os.path.exists(out) or os.path.getsize(out) == 0:
             drop(new)
             return jsonify(error="The tool failed: " + (r.stderr or "unknown error").strip().splitlines()[-1][:160] if (r.stderr or "").strip() else "The tool failed."), 500
-        if MAX_MB > 0 and os.path.getsize(out) > MAX_MB * 1048576:
+        if os.path.getsize(out) > MAX_MB * 1048576:
             drop(new)
             return jsonify(error="The result is larger than the %d MB limit." % MAX_MB), 400
         label = {"clip": "Clip", "mp3": "Audio", "gif": "GIF", "mute": "Muted"}[op]
