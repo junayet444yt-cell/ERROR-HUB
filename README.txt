@@ -168,3 +168,10 @@ v44 - EMAIL VERIFICATION
 * It needs the Cloudflare Worker + Brevo/Resend: see admin-worker/EMAIL-SETUP.txt. Without that setup there is no email screen.
 * Limits: 1 code per 45 s per email, 6 per hour per email, 12 per hour per IP, 5 wrong tries per code.
 * Settings (gear) shows the verified email and a Sign out button.
+
+v45 - PREMIUM LOOK
+* New logo (gradient ring + download arrow) for the app icons, the website icon and the Windows icon.
+* Opening screen: logo, 10 second loading bar, then a "Slide to open" slider at the bottom. Shown once each time the app is opened.
+* Smaller sizes on phones (text, buttons, fields), champagne/violet premium styling.
+* Loading card while a video is being found (steps Find / Prepare / Save, seconds counter, skeleton preview).
+* Premium player: big play button, seek bar, time, speed (0.75x-2x), mute, full screen; audio files get an equaliser look.
