@@ -83,7 +83,7 @@ body.nx-m-batch #nxBatch,body.nx-m-hist #nxHist,body.nx-m-hud #nxHud,body.nx-m-p
 /* lab (tools under the video) */
 .nx-lab{margin-top:16px;padding-top:14px;border-top:1px dashed rgba(255,255,255,.14)}
 .nx-lab .cap{margin-bottom:10px}
-.nx-tools{display:grid;grid-template-columns:repeat(4,1fr);gap:7px}
+.nx-tools{display:grid;grid-template-columns:repeat(5,1fr);gap:7px}
 .nx-tools button{height:52px;border-radius:13px;border:1px solid rgba(255,255,255,.13);background:rgba(255,255,255,.05);color:#e8e3ff;font:800 9px var(--disp);letter-spacing:.1em;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;transition:.15s}
 .nx-tools button svg{width:17px;height:17px}
 .nx-tools button:hover:not(:disabled){border-color:var(--n2);box-shadow:0 0 14px -4px var(--n2)}
@@ -146,7 +146,7 @@ body.nx-m-batch #nxBatch,body.nx-m-hist #nxHist,body.nx-m-hud #nxHud,body.nx-m-p
 .nx-sw{display:flex;gap:8px;margin-top:10px;flex-wrap:wrap}
 .nx-sw button{width:34px;height:34px;border-radius:50%;border:2px solid transparent;box-shadow:0 0 0 1px rgba(255,255,255,.2)}
 .nx-sw button.on{border-color:#fff;box-shadow:0 0 14px var(--c)}
-@media (max-width:420px){.nx-tools{grid-template-columns:repeat(4,1fr)}.nx-tools button{font-size:8px;letter-spacing:.06em}.nx-it .th{width:52px;height:38px}}
+@media (max-width:420px){.nx-tools{grid-template-columns:repeat(5,1fr);gap:5px}.nx-tools button{font-size:6.5px;letter-spacing:.02em;padding:0 2px;height:56px}.nx-it .th{width:52px;height:38px}}
 @media (prefers-reduced-motion:reduce){.nx-tap.go,.nx-it.run::before{animation:none}}
 
 /* profile */

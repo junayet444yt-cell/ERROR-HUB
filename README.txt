@@ -8,6 +8,13 @@ Instagram videos/reels work (add cookies, see below). Facebook, Instagram, TikTo
 Gear button (bottom right) > "Add background video" plays a video from your own device behind the page (not uploaded anywhere).
 Background: gear button (bottom right) = blur slider, darkness and floating embers.
 
+NEW: FUTURISTIC DOWNLOAD + VIDEO STUDIO
+- DOWNLOAD button: a full-screen futuristic transfer screen (about 10 seconds: secure link, packing, verifying, saving), then the file is saved and a success animation plays.
+- EDIT VIDEO (under the video, Lab section): studio with a draggable timeline (cut/trim the start and end), speed 0.5x-3x, rotate/flip, brightness/contrast/colour, volume, mute, fade in/out. EXPORT renders it with ffmpeg with a live progress ring.
+- ENHANCE HD: removes noise, sharpens, lifts colour, evens out sound and upscales low-quality videos to 1080p (or choose 720/1080/1440/2160). Also available inside the studio (ENHANCE tab).
+- FULL INFO: website, uploader, date, views, likes, comments, description, tags, resolution, fps, codecs, bitrates, file size. Copy it or export it as JSON.
+- Needs ffmpeg on the server (the Dockerfile already installs it).
+
 DEPLOY ON RENDER
 1. Upload ALL files of this folder to your GitHub repo (Dockerfile must be at the top level).
 2. Render > New > Web Service > pick the repo > Runtime: Docker > Deploy.

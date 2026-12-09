@@ -163,26 +163,28 @@ function drawGraph(cv,arr,col){
   const gr=c.createLinearGradient(0,0,0,h);gr.addColorStop(0,col+'88');gr.addColorStop(1,col+'00');c.strokeStyle=col;c.lineWidth=1.8;c.stroke();c.lineTo(w,h);c.lineTo(0,h);c.fillStyle=gr;c.fill();
 }
 const cssv=n=>getComputedStyle(document.documentElement).getPropertyValue(n).trim()||'#22d3ee';
-async function turbo(d){
-  if(isApp||ST('nxTurbo','1')!=='1'||!d.size)return nativeSave(d);
+async function turbo(d,opts){
+  const hold=!!(opts&&opts.hold);
+  if(isApp||ST('nxTurbo','1')!=='1'||!d.size)return hold?{native:true}:nativeSave(d);
   const name=safeName(d.title)+'.'+(d.ext||'mp4'),href='/media/'+d.id,size=d.size;
   let handle=null;
-  if(window.showSaveFilePicker){
+  if(window.showSaveFilePicker&&!hold){
     try{handle=await window.showSaveFilePicker({suggestedName:name})}catch(e){if(e&&e.name==='AbortError')return true;handle=null}
   }
-  if(!handle&&size>600*1048576)return nativeSave(d);
+  if(!handle&&size>600*1048576)return hold?{native:true}:nativeSave(d);
   const PART=4*1048576,n=Math.ceil(size/PART),T=size>60e6?6:size>12e6?4:2;
   const ctl=new AbortController();let wr=null;
-  try{if(handle)wr=await handle.createWritable()}catch(e){return nativeSave(d)}
+  try{if(handle)wr=await handle.createWritable()}catch(e){return hold?{native:true}:nativeSave(d)}
   const mem=handle?null:new Array(n);let wq=Promise.resolve();
   let got=0,next=0,paused=false,waiters=[],dead=false,hs=[],last=0,sp=0,t0=Date.now();
   const waitGo=()=>paused?new Promise(r=>waiters.push(r)):null;
   const thr=g('nxTh');thr.textContent='';const tf=[];for(let i=0;i<T;i++){const x=E('i');thr.appendChild(x);tf.push(x)}
-  g('nxDn').textContent=name;g('nxPa').textContent='PAUSE';sheet.classList.add('on');
-  const upd=()=>{const p=Math.min(100,got/size*100);g('nxRing').style.setProperty('--p',p+'%');g('nxPct').textContent=Math.floor(p)+'%';
+  if(!hold){g('nxDn').textContent=name;g('nxPa').textContent='PAUSE';sheet.classList.add('on')}
+  const upd=()=>{if(hold){if(opts.onProg)opts.onProg({got,size,sp});return}const p=Math.min(100,got/size*100);g('nxRing').style.setProperty('--p',p+'%');g('nxPct').textContent=Math.floor(p)+'%';
     g('nxSp').textContent=(sp/1048576).toFixed(1)+' MB/s';g('nxEt').textContent=sp>1024?'ETA '+ft((size-got)/sp):'--';g('nxBy').textContent=bytes(got)+' / '+bytes(size);
     drawGraph(g('nxGr'),hs,cssv('--n2'))};
   const iv=setInterval(()=>{if(paused){sp=0}else{const inst=(got-last)*2;sp=sp?sp*.6+inst*.4:inst}last=got;hs.push(sp);if(hs.length>80)hs.shift();upd()},500);
+  if(hold&&opts.bind)opts.bind({cancel:()=>{dead=true;ctl.abort();paused=false;waiters.forEach(r=>r());waiters=[]}});
   g('nxPa').onclick=()=>{paused=!paused;g('nxPa').textContent=paused?'RESUME':'PAUSE';if(!paused){waiters.forEach(r=>r());waiters=[]}};
   g('nxCa').onclick=()=>{dead=true;ctl.abort();paused=false;waiters.forEach(r=>r());waiters=[]};
   const hdr=Object.assign({},authH());
@@ -210,18 +212,21 @@ async function turbo(d){
   try{
     await Promise.all(Array.from({length:T},(_,t)=>worker(t)));
     if(dead)throw new Error('cancel');
-    if(wr){await wq;await wr.close();wr=null}else saveBlob(new Blob(mem,{type:'application/octet-stream'}),name);
-    clearInterval(iv);got=size;upd();g('nxPct').textContent='✓';
+    let heldBlob=null;if(wr){await wq;await wr.close();wr=null}else if(hold)heldBlob=new Blob(mem,{type:'application/octet-stream'});else saveBlob(new Blob(mem,{type:'application/octet-stream'}),name);
+    clearInterval(iv);got=size;upd();if(!hold)g('nxPct').textContent='✓';
     stats.b+=size;stats.t+=(Date.now()-t0)/1000;saveH();
+    if(hold)return {blob:heldBlob,name};
     done('Saved: '+name);toast('Saved: '+name,'ok');setTimeout(()=>sheet.classList.remove('on'),2200);return true;
   }catch(e){
     clearInterval(iv);dead=true;ctl.abort();try{if(wr)await wr.abort()}catch(_){}
     sheet.classList.remove('on');
+    if(hold)return {native:true,cancel:!!(e&&e.message==='cancel')};
     if(e&&e.message==='cancel'){toast('Download cancelled');return true}
     toast('Turbo mode could not finish, using the normal download.','bad');fail();return nativeSave(d);
   }
 }
-g('dl').addEventListener('click',e=>{if(bypass||!cur)return;e.preventDefault();turbo(cur)},true);
+const dlFx=d=>(window.NX&&NX.dl)?NX.dl(d):turbo(d);
+g('dl').addEventListener('click',e=>{if(bypass||!cur)return;e.preventDefault();dlFx(cur)},true);
 
 /* ---------- result hook (history, lab reset) ---------- */
 const _showRes=window.showRes;
@@ -235,15 +240,15 @@ const IC={
   snap:'<path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/>',clip:'<circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M20 4 8.1 15.9M14.5 14.5 20 20M8.1 8.1 12 12"/>',
   mp3:'<path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/>',gif:'<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M8 10v4M8 12h2M13 10v4M16.5 10H19M16.5 14v-4M16.5 12H18.5"/>',
   mute:'<path d="M11 5 6 9H2v6h4l5 4zM22 9l-6 6M16 9l6 6"/>',pip:'<rect x="3" y="4" width="18" height="14" rx="2"/><rect x="12" y="11" width="7" height="5" rx="1"/>',
-  share:'<circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8.6 13.5 6.8 4M15.4 6.5l-6.8 4"/>',intel:'<circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.5"/>'};
+  edit:'<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M7 9v6M12 9v6M17 9v6M3 12h4M17 12h4"/>',enh:'<path d="m12 3 1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9zM19 16l.8 2.2L22 19l-2.2.8L19 22l-.8-2.2L16 19l2.2-.8z"/>',share:'<circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8.6 13.5 6.8 4M15.4 6.5l-6.8 4"/>',intel:'<circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.5"/>'};
 const svg=k=>'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+IC[k]+'</svg>';
 const lab=E('div','nx-lab');
 lab.innerHTML='<p class="cap">Lab</p><div class="nx-tools" id="nxTools"></div>'+
  '<div class="nx-range" id="nxRg"><span>IN <b id="nxIn">--:--</b></span><button type="button" id="nxMi">MARK IN</button><span>OUT <b id="nxOut">--:--</b></span><button type="button" id="nxMo">MARK OUT</button><span class="sp"></span><button type="button" id="nxLp">A-B LOOP</button></div>'+
  '<div class="nx-busy" id="nxBz"><span class="spin"></span><span id="nxBt">Working…</span></div><div class="nx-intel" id="nxIntel"></div><div class="nx-outs" id="nxOuts"></div>'+
- '<p class="nx-sub">Play the video, tap MARK IN where the part starts and MARK OUT where it ends, then tap CLIP or GIF. With no marks, CLIP cuts 10 s and GIF 5 s from where the video is now. MP3 uses the marked part if you set one.</p>';
+ '<p class="nx-sub">EDIT VIDEO opens the studio (cut, speed, rotate, colour, sound). ENHANCE HD sharpens and upscales the picture. FULL INFO shows everything about the video. QUICK CUT / TO GIF use MARK IN and MARK OUT (with no marks: 10 s clip or 5 s GIF from where the video is now).</p>';
 document.querySelector('#res .in').appendChild(lab);
-const TOOLS=[['snap','SNAP'],['clip','CLIP'],['mp3','MP3'],['gif','GIF'],['mute','NO SOUND'],['pip','POP-OUT'],['share','SHARE'],['intel','INFO']];
+const TOOLS=[['edit','EDIT VIDEO'],['enh','ENHANCE HD'],['intel','FULL INFO'],['snap','SCREENSHOT'],['clip','QUICK CUT'],['mp3','TO MP3'],['gif','TO GIF'],['mute','REMOVE SOUND'],['pip','FLOAT'],['share','SHARE LINK']];
 TOOLS.forEach(([k,l])=>{const b=E('button',null,svg(k)+'<span>'+l+'</span>');b.type='button';b.dataset.t=k;b.onclick=()=>labDo(k);g('nxTools').appendChild(b)});
 let mark={a:null,b:null},loop=false,hasFF=true;
 fetch('/api/status').then(r=>r.json()).then(j=>{hasFF=j.ffmpeg!==false}).catch(()=>{});
@@ -257,7 +262,7 @@ function labReset(){g('nxOuts').textContent='';g('nxIntel').className='nx-intel'
 function addOut(d,note){
   const it=E('div','nx-it');const tx=E('div','tx');tx.innerHTML='<p class="tt">'+esc(d.title)+'</p><p class="ss">'+esc(String(d.ext).toUpperCase())+' · '+bytes(d.size)+(note?' · '+esc(note):'')+'</p>';
   const ac=E('div','ac');
-  const sv=E('button','nx-btn sm pri');sv.type='button';sv.textContent='SAVE';sv.onclick=()=>turbo(d);
+  const sv=E('button','nx-btn sm pri');sv.type='button';sv.textContent='SAVE';sv.onclick=()=>dlFx(d);
   const pv=E('button','nx-btn sm');pv.type='button';pv.textContent='PLAY';pv.onclick=()=>{quiet=true;try{showRes(d)}finally{quiet=false}toast('Playing the result. Paste the link again to go back.')};
   ac.append(sv,pv);it.append(tx,ac);g('nxOuts').prepend(it);
 }
@@ -370,12 +375,14 @@ async function labTool(op,extra){
 }
 async function labDo(k){
   if(!cur)return;
+  if(k==='edit'){if(window.NX&&NX.edit)NX.edit('edit');else toast('Editor is loading, try again','bad');return}
+  if(k==='enh'){if(window.NX&&NX.edit)NX.edit('enhance');else toast('Editor is loading, try again','bad');return}
   if(k==='snap')return snap();
   if(k==='pip'){try{if(document.pictureInPictureElement)await document.exitPictureInPicture();else await vid.requestPictureInPicture()}catch(e){toast('Pop-out is not supported here','bad')}return}
   if(k==='share'){const u=location.origin+'/media/'+cur.id;
     if(navigator.share)try{await navigator.share({title:cur.title,url:u});return}catch(e){if(e&&e.name==='AbortError')return}
     return copy(u).then(()=>toast('Link copied. It works while the video is still on the server.','ok'))}
-  if(k==='intel')return intel();
+  if(k==='intel'){if(window.NX&&NX.info)return NX.info();return intel()}
   const ok=mark.a!=null&&mark.b!=null&&mark.b>mark.a;
   if(k==='clip'||k==='gif'){
     if(ok)return labTool(k,{start:mark.a,end:mark.b});
@@ -478,7 +485,7 @@ function renderBatch(){
     const tx=E('div','tx');tx.innerHTML='<p class="tt">'+esc(it.d?it.d.title:(k?k.name+' · '+k.kind:it.u))+'</p><p class="ss"><span class="nx-st '+(it.s==='ok'?'ok':it.s==='bad'?'bad':it.s==='run'?'run':'')+'">'+lbl+'</span>'+esc(it.note||(it.d?bytes(it.d.size)+(it.d.height?' · '+it.d.height+'p':''):it.err||''))+'</p>';
     const ac=E('div','ac');
     if(it.s==='ok'){const o=E('button','nx-btn sm');o.type='button';o.textContent='OPEN';o.onclick=()=>{setMode('single');quiet=true;try{showRes(it.d)}finally{quiet=false}g('res').scrollIntoView({behavior:'smooth'})};
-      const s=E('button','nx-btn sm pri');s.type='button';s.textContent='SAVE';s.onclick=()=>turbo(it.d);ac.append(o,s)}
+      const s=E('button','nx-btn sm pri');s.type='button';s.textContent='SAVE';s.onclick=()=>dlFx(it.d);ac.append(o,s)}
     if(it.s==='bad'){const r=E('button','nx-btn sm');r.type='button';r.textContent='RETRY';r.onclick=()=>{it.s='q';it.err='';it.note='';renderBatch();if(!B.run)runQueue()};ac.appendChild(r)}
     if(it.s!=='run'){const x=E('button','nx-btn sm dng');x.type='button';x.textContent='✕';x.setAttribute('aria-label','Remove');x.onclick=()=>{B.items=B.items.filter(z=>z!==it);renderBatch()};ac.appendChild(x)}
     row.append(th,tx,ac);box.appendChild(row);
@@ -655,5 +662,6 @@ function openHelp(){
 /* error sound when the message box shows an error */
 new MutationObserver(()=>{if(msg.classList.contains('err'))fail()}).observe(msg,{attributes:true,attributeFilter:['class']});
 try{const L=JSON.parse(ST('evdLast','')||'null');if(L&&L.id&&g('res').style.display==='block')cur=L}catch(e){}
+window.NX={g,E,esc,bytes,ft,toast,done,fail,safeName,saveBlob,nativeSave,addOut,authH:()=>authH(),svg,copy,labTool,isApp,get cur(){return cur},get vid(){return vid},turbo,serverTool};
 setMode('single');
 })();

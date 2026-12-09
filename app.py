@@ -976,6 +976,34 @@ def enhance_to_1080(path, duration=None):
     return path, None
 
 
+def build_meta(info, host=""):
+    """Everything the page can show in the FULL INFO panel (all taken from what the site told us, nothing invented)."""
+    info = info if isinstance(info, dict) else {}
+
+    def txt(k, n=200):
+        v = info.get(k)
+        return re.sub(r"[\x00-\x08\x0b-\x1f\x7f]", "", str(v)).strip()[:n] if v not in (None, "") else ""
+
+    def num(k):
+        try:
+            v = info.get(k)
+            return int(v) if v is not None else None
+        except Exception:
+            return None
+    date = txt("upload_date", 8)
+    if re.fullmatch(r"\d{8}", date):
+        date = "%s-%s-%s" % (date[:4], date[4:6], date[6:])
+    else:
+        date = ""
+    tags = [str(t)[:30] for t in (info.get("tags") or [])[:10]] if isinstance(info.get("tags"), list) else []
+    return {"site": host or txt("extractor_key", 40), "uploader": txt("uploader", 80) or txt("channel", 80), "channel": txt("channel", 80),
+            "date": date, "views": num("view_count"), "likes": num("like_count"), "comments": num("comment_count"),
+            "description": txt("description", 700), "page": txt("webpage_url", 500), "id": txt("id", 60),
+            "fps": info.get("fps") if isinstance(info.get("fps"), (int, float)) else None,
+            "vcodec": txt("vcodec", 30) if txt("vcodec", 30) != "none" else "", "acodec": txt("acodec", 30) if txt("acodec", 30) != "none" else "",
+            "width": num("width"), "height": num("height"), "tags": tags, "categories": [str(c)[:30] for c in (info.get("categories") or [])[:5]] if isinstance(info.get("categories"), list) else []}
+
+
 def reply(vid, info, alts, host="", quality="", enhance=False):
     found = [f for f in glob.glob(os.path.join(CACHE, vid + ".*")) if not f.endswith((".part", ".ytdl"))]
     if not found:
@@ -994,15 +1022,16 @@ def reply(vid, info, alts, host="", quality="", enhance=False):
         if mine and d and abs(d - mine) < 2:
             continue
         others.append({"n": i, "dur": d})
+    meta = build_meta(info, host)
     with lock:
-        files[vid] = {"path": path, "title": title, "ts": time.time(), "alts": alts[:6], "host": host}
+        files[vid] = {"path": path, "title": title, "ts": time.time(), "alts": alts[:6], "host": host, "meta": meta}
     track("fetch_ok", host)
     ext = os.path.splitext(path)[1].lstrip(".").lower()
     is_audio = ext in ("mp3", "m4a", "opus", "ogg", "wav")
     return jsonify(id=vid, url="/media/" + vid, title=title, thumbnail=info.get("thumbnail"),
                    duration=mine, size=os.path.getsize(path), others=others,
                    height=None if is_audio else (new_h or info.get("height")), ext=ext, audio=is_audio, asked=quality,
-                   enhanced=enhanced)
+                   enhanced=enhanced, meta=meta)
 
 
 @app.route("/api/auth/status")
@@ -1529,6 +1558,8 @@ def probe_media(vid):
                             fps=fps(v), bitrate=num(v.get("bit_rate")), pix=v.get("pix_fmt"))
     if a:
         out["audio"] = dict(codec=a.get("codec_name"), channels=a.get("channels"), rate=num(a.get("sample_rate")), bitrate=num(a.get("bit_rate")))
+    out["meta"] = item.get("meta") or {}
+    out["title"] = item.get("title", "")
     return jsonify(out)
 
 
@@ -1714,6 +1745,208 @@ def media_tool():
         return jsonify(error="The tool took too long and was stopped."), 504
     finally:
         slots.release()
+
+
+# ---------- EDITOR + ENHANCE: real ffmpeg jobs with live progress ----------
+jobs = {}
+
+
+def has_audio(path):
+    exe = shutil.which("ffprobe")
+    if not exe:
+        return True
+    try:
+        out = _run_ff([exe, "-v", "error", "-select_streams", "a:0", "-show_entries", "stream=codec_type", "-of", "csv=p=0", path], 20).stdout
+        return "audio" in out
+    except Exception:
+        return True
+
+
+def atempo_chain(sp):
+    parts = []
+    while sp > 2.0:
+        parts.append("atempo=2.0"); sp /= 2.0
+    while sp < 0.5:
+        parts.append("atempo=0.5"); sp /= 0.5
+    parts.append("atempo=%.4f" % sp)
+    return ",".join(parts)
+
+
+def _f(b, k, d, lo, hi):
+    try:
+        v = float(b.get(k))
+    except (TypeError, ValueError):
+        return d
+    return max(lo, min(hi, v))
+
+
+def build_edit(b, src, dur):
+    """Turn the editor settings into an ffmpeg command. Returns (args_before_output, out_seconds, label)."""
+    start = _f(b, "start", 0.0, 0.0, 1e6)
+    end = _f(b, "end", dur or start + 30, 0.0, 1e6)
+    if dur:
+        start, end = min(start, dur), min(end, dur)
+    length = end - start
+    speed = _f(b, "speed", 1.0, 0.25, 4.0)
+    rot = int(_f(b, "rotate", 0, 0, 360)) // 90 * 90 % 360
+    enh = int(_f(b, "enhance", 0, 0, 3))
+    res = int(_f(b, "res", 0, 0, 2160))
+    bright, contrast, sat = _f(b, "brightness", 0.0, -0.5, 0.5), _f(b, "contrast", 1.0, 0.5, 2.0), _f(b, "saturation", 1.0, 0.0, 3.0)
+    vol = _f(b, "volume", 1.0, 0.0, 3.0)
+    fin, fout = _f(b, "fade_in", 0.0, 0.0, 10.0), _f(b, "fade_out", 0.0, 0.0, 10.0)
+    mute = bool(b.get("mute"))
+    out_len = length / speed
+    vf = []
+    if enh:
+        vf.append({1: "hqdn3d=1.0:1.0:3:3", 2: "hqdn3d=1.5:1.5:4:4", 3: "hqdn3d=2.5:2.5:6:6"}[enh])
+    if rot == 90: vf.append("transpose=1")
+    elif rot == 180: vf.append("hflip,vflip")
+    elif rot == 270: vf.append("transpose=2")
+    if b.get("flip_h"): vf.append("hflip")
+    if b.get("flip_v"): vf.append("vflip")
+    w, h = probe_size(src)
+    if w and h:
+        if rot in (90, 270): w, h = h, w
+        short = min(w, h)
+        target = res or ((1080 if short < 1080 else 0) if enh else 0)
+        if target and target != short:
+            vf.append("scale=%d:%d:flags=lanczos" % ((-2, target) if w >= h else (target, -2)))
+    ebright, econ, esat = bright, contrast, sat
+    if enh:
+        econ *= {1: 1.03, 2: 1.06, 3: 1.10}[enh]; esat *= {1: 1.05, 2: 1.12, 3: 1.2}[enh]
+    if abs(ebright) > 0.001 or abs(econ - 1) > 0.001 or abs(esat - 1) > 0.001:
+        vf.append("eq=brightness=%.3f:contrast=%.3f:saturation=%.3f" % (ebright, econ, esat))
+    if enh:
+        vf.append({1: "unsharp=5:5:0.5:3:3:0.0", 2: "unsharp=5:5:0.8:3:3:0.3", 3: "unsharp=7:7:1.2:5:5:0.5"}[enh])
+    if abs(speed - 1) > 0.001:
+        vf.append("setpts=PTS/%.4f" % speed)
+    if fin > 0: vf.append("fade=t=in:st=0:d=%.2f" % min(fin, out_len / 2))
+    if fout > 0: vf.append("fade=t=out:st=%.2f:d=%.2f" % (max(0, out_len - min(fout, out_len / 2)), min(fout, out_len / 2)))
+    vf.append("format=yuv420p")
+    cmd = ["-ss", "%.3f" % start, "-t", "%.3f" % length, "-i", src, "-map", "0:v:0", "-vf", ",".join(vf),
+           "-c:v", "libx264", "-preset", "veryfast", "-crf", "18" if enh else "21", "-pix_fmt", "yuv420p"]
+    if mute or not has_audio(src):
+        cmd += ["-an"]
+    else:
+        af = []
+        if abs(speed - 1) > 0.001: af.append(atempo_chain(speed))
+        if abs(vol - 1) > 0.001: af.append("volume=%.3f" % vol)
+        if enh: af.append("dynaudnorm=f=200:g=15")
+        if fin > 0: af.append("afade=t=in:st=0:d=%.2f" % min(fin, out_len / 2))
+        if fout > 0: af.append("afade=t=out:st=%.2f:d=%.2f" % (max(0, out_len - min(fout, out_len / 2)), min(fout, out_len / 2)))
+        cmd += ["-map", "0:a:0"] + (["-af", ",".join(af)] if af else []) + ["-c:a", "aac", "-b:a", "160k"]
+    cmd += ["-movflags", "+faststart"]
+    return cmd, out_len
+
+
+def _edit_worker(jid, item, b, label):
+    job = jobs[jid]
+    new = uuid.uuid4().hex[:12]
+    out = os.path.join(CACHE, new + ".mp4")
+    exe = shutil.which("ffmpeg")
+    try:
+        cmd, out_len = build_edit(b, item["path"], probe_duration(item["path"]) or 0)
+        job["state"] = "run"
+        full = [exe, "-y", "-v", "error", "-nostdin", "-progress", "pipe:1", "-nostats"] + cmd + [out]
+        p = subprocess.Popen(full, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+                             creationflags=0x08000000 if os.name == "nt" else 0)
+        job["proc"] = p
+        t0 = time.time()
+        for line in p.stdout:
+            if job.get("cancel"):
+                p.kill(); break
+            if line.startswith("out_time_us=") or line.startswith("out_time_ms="):
+                try:
+                    done = int(line.split("=")[1]) / 1e6
+                    job["pct"] = max(job["pct"], min(99.0, done / max(out_len, 0.1) * 100))
+                    el = time.time() - t0
+                    if job["pct"] > 2:
+                        job["eta"] = int(el / job["pct"] * (100 - job["pct"]))
+                except ValueError:
+                    pass
+            if time.time() - t0 > 1500:
+                p.kill(); job["error"] = "It took too long and was stopped."; break
+        err = p.stderr.read()
+        p.wait()
+        if job.get("cancel"):
+            drop(new); job["state"] = "cancel"; return
+        if job.get("error") or p.returncode != 0 or not os.path.exists(out) or os.path.getsize(out) == 0:
+            drop(new)
+            job["error"] = job.get("error") or ("Could not process the video: " + ((err or "").strip().splitlines() or ["unknown error"])[-1][:160])
+            job["state"] = "error"; return
+        if os.path.getsize(out) > MAX_MB * 1048576:
+            drop(new); job["error"] = "The result is larger than the %d MB limit." % MAX_MB; job["state"] = "error"; return
+        title = clean_title("%s - %s" % (label, item["title"]))
+        with lock:
+            files[new] = {"path": out, "title": title, "ts": time.time(), "alts": [], "host": item.get("host", ""), "meta": item.get("meta") or {}}
+        w, h = probe_size(out)
+        job["result"] = dict(id=new, url="/media/" + new, title=title, size=os.path.getsize(out), ext="mp4", audio=False,
+                             duration=probe_duration(out), height=h, asked="", thumbnail=None, others=[], meta=item.get("meta") or {})
+        job["pct"] = 100.0; job["state"] = "done"
+        track("tool_edit", item.get("host", ""))
+    except Exception as e:
+        drop(new)
+        job["error"] = "Could not process the video: " + str(e)[:120]; job["state"] = "error"
+    finally:
+        slots.release()
+
+
+@app.route("/api/edit", methods=["POST"])
+@need_auth
+def edit_start():
+    if not auth_ok():
+        return jsonify(error="Please sign in first.", auth_required=True), 403
+    b = request.get_json(silent=True) or {}
+    item = _item_or_404(str(b.get("id") or ""))
+    if not item:
+        return jsonify(error="File expired. Paste the link again."), 404
+    if os.path.splitext(item["path"])[1].lower() in (".mp3", ".m4a", ".opus", ".ogg", ".wav", ".gif"):
+        return jsonify(error="The editor works on videos, not on audio files."), 400
+    if not shutil.which("ffmpeg"):
+        return jsonify(error="ffmpeg is not available on this machine.", client=True), 501
+    if not rate_ok("tool"):
+        return jsonify(error="Too many tool requests. Please wait a few minutes and try again."), 429
+    dur = probe_duration(item["path"]) or 0
+    start, end = _f(b, "start", 0.0, 0.0, 1e6), _f(b, "end", dur, 0.0, 1e6)
+    if dur:
+        end = min(end, dur)
+    if end - start < 0.3:
+        return jsonify(error="The end time must be after the start time."), 400
+    if int(_f(b, "enhance", 0, 0, 3)) and (end - start) > ENHANCE_MAX_MIN * 60:
+        return jsonify(error="Enhance works on videos up to %d minutes. Cut a shorter part first." % ENHANCE_MAX_MIN), 400
+    if cache_full():
+        return jsonify(error="Server storage is full right now. Try again in a few minutes."), 503
+    if not slots.acquire(blocking=False):
+        return jsonify(error="Server is busy with other jobs. Try again in a minute."), 503
+    for k in [k for k, v in jobs.items() if time.time() - v["ts"] > 3600]:
+        jobs.pop(k, None)
+    jid = uuid.uuid4().hex[:12]
+    jobs[jid] = {"state": "queued", "pct": 0.0, "eta": None, "ts": time.time()}
+    label = "Enhanced" if (int(_f(b, "enhance", 0, 0, 3)) and b.get("only_enhance")) else "Edited"
+    threading.Thread(target=_edit_worker, args=(jid, item, b, label), daemon=True).start()
+    return jsonify(job=jid)
+
+
+@app.route("/api/job/<jid>")
+@need_auth
+def job_status(jid):
+    j = jobs.get(jid)
+    if not j:
+        return jsonify(error="Job not found."), 404
+    return jsonify(state=j["state"], pct=round(j["pct"], 1), eta=j.get("eta"), error=j.get("error"), result=j.get("result"))
+
+
+@app.route("/api/job/<jid>/cancel", methods=["POST"])
+@need_auth
+def job_cancel(jid):
+    j = jobs.get(jid)
+    if j:
+        j["cancel"] = True
+        try:
+            if j.get("proc"): j["proc"].kill()
+        except Exception:
+            pass
+    return jsonify(ok=True)
 
 
 def serve(host, port):
