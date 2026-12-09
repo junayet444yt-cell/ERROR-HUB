@@ -321,7 +321,7 @@ if SELF_URL:
 # Sends only: random install id, platform (exe/apk/web), app version, event name, site name (e.g. youtube.com), error kind.
 # Never sends video links, IP addresses or personal data. Off unless TELEMETRY_URL is set. User opt-out: NO_TELEMETRY=1
 # or an empty file called "no-telemetry" inside the app data folder.
-APP_VERSION = os.environ.get("ERRORHUB_VERSION", "54")
+APP_VERSION = os.environ.get("ERRORHUB_VERSION", "55")
 PLATFORM = os.environ.get("ERRORHUB_PLATFORM", "web")          # exe / apk / web
 DATA_DIR = os.environ.get("DATA_DIR") or os.path.join(tempfile.gettempdir(), "errorhub-data")
 os.makedirs(DATA_DIR, exist_ok=True)
@@ -1403,38 +1403,60 @@ def _item_or_404(vid):
     return item
 
 
+def _getprop(k):
+    for exe in ("getprop", "/system/bin/getprop"):
+        try:
+            v = subprocess.run([exe, k], capture_output=True, text=True, timeout=3).stdout.strip()
+            if v:
+                return v
+        except Exception:
+            pass
+    return ""
+
+
 def device_info():
-    """Details of the machine the server runs on (your PC for the Windows app, your phone for the Android app)."""
+    """Model, processor, cores, RAM and storage of the machine the server runs on (your phone for the apk, your PC for the exe)."""
     import platform
-    d = {"platform": PLATFORM, "os": "", "arch": platform.machine(), "python": platform.python_version(), "cpu": "", "cores": os.cpu_count(),
-         "ram_total": None, "ram_free": None, "disk_total": None, "disk_free": None, "model": "", "version": APP_VERSION}
+    d = {"platform": PLATFORM, "model": "", "cpu": "", "cores": os.cpu_count(), "ram_total": None, "ram_free": None,
+         "disk_total": None, "disk_free": None}
     try:
-        d["os"] = (("Android " if ANDROID else "") + platform.system() + " " + platform.release()).strip()
-        d["cpu"] = platform.processor() or ""
         if ANDROID:
-            for k in ("ro.product.manufacturer", "ro.product.model"):
+            maker = _getprop("ro.product.manufacturer")
+            name = _getprop("ro.product.marketname") or _getprop("ro.product.model")
+            d["model"] = (name if name.lower().startswith(maker.lower()) else (maker.title() + " " + name)).strip()
+            soc = (_getprop("ro.soc.manufacturer") + " " + _getprop("ro.soc.model")).strip()
+            d["cpu"] = soc or _getprop("ro.board.platform") or _getprop("ro.hardware")
+        elif os.name == "nt":
+            import winreg
+            def reg(path, key):
                 try:
-                    v = subprocess.run(["getprop", k], capture_output=True, text=True, timeout=3).stdout.strip()
-                    d["model"] = (d["model"] + " " + v).strip() if v else d["model"]
+                    with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, path) as k:
+                        return str(winreg.QueryValueEx(k, key)[0]).strip()
                 except Exception:
-                    pass
+                    return ""
+            d["cpu"] = re.sub(r"\s+", " ", reg(r"HARDWARE\DESCRIPTION\System\CentralProcessor\0", "ProcessorNameString"))
+            d["model"] = (reg(r"HARDWARE\DESCRIPTION\System\BIOS", "SystemManufacturer") + " " + reg(r"HARDWARE\DESCRIPTION\System\BIOS", "SystemProductName")).strip()
         else:
             d["model"] = platform.node()
     except Exception:
         pass
-    try:                                              # RAM (Linux / Android: /proc/meminfo)
+    try:
+        with open("/proc/cpuinfo") as f:
+            for ln in f:
+                if not d["cpu"] and ln.lower().startswith(("model name", "hardware")):
+                    d["cpu"] = ln.split(":", 1)[1].strip()
+    except Exception:
+        pass
+    if not d["cpu"]:
+        d["cpu"] = platform.processor() or platform.machine()
+    try:
         with open("/proc/meminfo") as f:
             mi = {ln.split(":")[0]: int(ln.split()[1]) for ln in f if ":" in ln}
         d["ram_total"] = mi.get("MemTotal", 0) // 1024
         d["ram_free"] = mi.get("MemAvailable", mi.get("MemFree", 0)) // 1024
-        if not d["cpu"]:
-            with open("/proc/cpuinfo") as f:
-                for ln in f:
-                    if ln.lower().startswith(("model name", "hardware")):
-                        d["cpu"] = ln.split(":", 1)[1].strip(); break
     except Exception:
         pass
-    if d["ram_total"] is None and os.name == "nt":    # RAM (Windows)
+    if d["ram_total"] is None and os.name == "nt":
         try:
             import ctypes
             class MS(ctypes.Structure):

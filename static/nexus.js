@@ -241,7 +241,7 @@ const lab=E('div','nx-lab');
 lab.innerHTML='<p class="cap">Lab</p><div class="nx-tools" id="nxTools"></div>'+
  '<div class="nx-range" id="nxRg"><span>IN <b id="nxIn">--:--</b></span><button type="button" id="nxMi">MARK IN</button><span>OUT <b id="nxOut">--:--</b></span><button type="button" id="nxMo">MARK OUT</button><span class="sp"></span><button type="button" id="nxLp">A-B LOOP</button></div>'+
  '<div class="nx-busy" id="nxBz"><span class="spin"></span><span id="nxBt">Working…</span></div><div class="nx-intel" id="nxIntel"></div><div class="nx-outs" id="nxOuts"></div>'+
- '<p class="nx-sub">Mark IN and OUT on the video (keys I and O), then make a CLIP or GIF. MP3 uses the marked part if you set one.</p>';
+ '<p class="nx-sub">Play the video, tap MARK IN where the part starts and MARK OUT where it ends, then tap CLIP or GIF. With no marks, CLIP cuts 10 s and GIF 5 s from where the video is now. MP3 uses the marked part if you set one.</p>';
 document.querySelector('#res .in').appendChild(lab);
 const TOOLS=[['snap','SNAP'],['clip','CLIP'],['mp3','MP3'],['gif','GIF'],['mute','NO SOUND'],['pip','POP-OUT'],['share','SHARE'],['intel','INFO']];
 TOOLS.forEach(([k,l])=>{const b=E('button',null,svg(k)+'<span>'+l+'</span>');b.type='button';b.dataset.t=k;b.onclick=()=>labDo(k);g('nxTools').appendChild(b)});
@@ -250,7 +250,7 @@ fetch('/api/status').then(r=>r.json()).then(j=>{hasFF=j.ffmpeg!==false}).catch((
 function drawRange(){g('nxIn').textContent=mark.a==null?'--:--':ft(mark.a);g('nxOut').textContent=mark.b==null?'--:--':ft(mark.b);g('nxLp').classList.toggle('on',loop)}
 g('nxMi').onclick=()=>{mark.a=vid.currentTime;if(mark.b!=null&&mark.b<=mark.a)mark.b=null;drawRange()};
 g('nxMo').onclick=()=>{mark.b=vid.currentTime;if(mark.a!=null&&mark.a>=mark.b)mark.a=null;drawRange()};
-g('nxLp').onclick=()=>{if(mark.a==null||mark.b==null||mark.b<=mark.a)return toast('Mark IN and OUT first','bad');loop=!loop;if(loop)vid.currentTime=mark.a;drawRange()};
+g('nxLp').onclick=()=>{if(mark.a==null||mark.b==null||mark.b<=mark.a)return toast('Tap MARK IN and MARK OUT first','bad');loop=!loop;if(loop)vid.currentTime=mark.a;drawRange()};
 vid.addEventListener('timeupdate',()=>{if(loop&&mark.b!=null&&vid.currentTime>=mark.b)vid.currentTime=mark.a});
 function labReset(){g('nxOuts').textContent='';g('nxIntel').className='nx-intel';g('nxIntel').textContent='';g('nxBz').classList.remove('on');
   const a=!!(cur&&cur.audio);['snap','gif','mute','pip'].forEach(k=>{const b=g('nxTools').querySelector('[data-t='+k+']');if(b)b.disabled=a})}
@@ -377,7 +377,14 @@ async function labDo(k){
     return copy(u).then(()=>toast('Link copied. It works while the video is still on the server.','ok'))}
   if(k==='intel')return intel();
   const ok=mark.a!=null&&mark.b!=null&&mark.b>mark.a;
-  if(k==='clip'||k==='gif'){if(!ok)return toast('Mark IN and OUT first (keys I and O)','bad');return labTool(k,{start:mark.a,end:mark.b})}
+  if(k==='clip'||k==='gif'){
+    if(ok)return labTool(k,{start:mark.a,end:mark.b});
+    // no marks set: take a piece starting where the video is now (10 s clip / 5 s GIF), no need to know about marks
+    const dur=vid.duration||0,len=k==='gif'?5:10,a=Math.min(vid.currentTime,Math.max(0,dur-1)),b=dur?Math.min(dur,a+len):a+len;
+    if(b-a<0.5)return toast('Move the video back a little, there is nothing left to cut here','bad');
+    toast((k==='gif'?'GIF':'CLIP')+' from '+ft(a)+' to '+ft(b)+'. To choose the part yourself, tap MARK IN and MARK OUT first.');
+    return labTool(k,{start:a,end:b});
+  }
   if(k==='mp3')return labTool('mp3',ok?{start:mark.a,end:mark.b}:{});
   if(k==='mute')return labTool('mute');
 }
@@ -524,44 +531,42 @@ hud.innerHTML='<div class="in"><p class="cap">System</p><div class="nx-grid">'+
  '<div class="nx-stat"><small>SESSION</small><b id="hS">0</b><span>videos fetched, all time</span></div>'+
  '<div class="nx-stat"><small>SAVED (TURBO)</small><b id="hB">0 B</b><span id="hBs"></span></div>'+
  '<div class="nx-stat"><small>ENGINE</small><b id="hE">--</b><span id="hEs"></span></div>'+
- '<div class="nx-stat"><small>THIS DEVICE</small><b id="hD">--</b><span id="hDs"></span></div>'+
- '<div class="nx-stat wide"><small>DEVICE DETAILS (PHONE / PC)</small><div id="hDet" class="nx-det"></div></div>'+
+ '<div class="nx-stat wide"><small>PHONE / PC DETAILS</small><div id="hDet" class="nx-det"></div></div>'+
  '</div></div>';
 g('card').after(hud);
-/* full details of this phone / PC (browser side) + the machine the app runs on (server side) */
+/* device details: only model, processor, cores, RAM and storage - built once, updated only when something changed */
 const fmtMB=v=>v==null?'-':(v>=1024?(v/1024).toFixed(1)+' GB':Math.round(v)+' MB');
-function clientDetails(){
-  const n=navigator,c=n.connection||{},ua=n.userAgent||'',u=n.userAgentData;
-  let os='-',br='-';
-  if(/Android\s([\d.]+)/.test(ua))os='Android '+RegExp.$1;else if(/Windows NT ([\d.]+)/.test(ua))os='Windows '+({'10.0':'10/11','6.3':'8.1','6.2':'8','6.1':'7'}[RegExp.$1]||RegExp.$1);else if(/iPhone OS ([\d_]+)/.test(ua))os='iOS '+RegExp.$1.replace(/_/g,'.');else if(/Mac OS X ([\d_]+)/.test(ua))os='macOS '+RegExp.$1.replace(/_/g,'.');else if(/Linux/.test(ua))os='Linux';
-  if(/Edg\/([\d.]+)/.test(ua))br='Edge '+RegExp.$1.split('.')[0];else if(/Chrome\/([\d.]+)/.test(ua))br=(/wv\)/.test(ua)?'Android WebView ':'Chrome ')+RegExp.$1.split('.')[0];else if(/Firefox\/([\d.]+)/.test(ua))br='Firefox '+RegExp.$1.split('.')[0];else if(/Version\/([\d.]+).*Safari/.test(ua))br='Safari '+RegExp.$1;
-  const kind=/Mobi|Android|iPhone|iPad/.test(ua)?'Phone / tablet':'Computer';
-  const rows=[['Type',kind],['Operating system',os],['Browser / engine',br],['CPU threads',n.hardwareConcurrency||'-'],['RAM (approx.)',n.deviceMemory?n.deviceMemory+' GB':'-'],
-    ['Screen',screen.width+' × '+screen.height+' px'],['Window',innerWidth+' × '+innerHeight+' px'],['Pixel ratio',(window.devicePixelRatio||1)+'x'],['Colour depth',screen.colorDepth+' bit'],
-    ['Touch points',n.maxTouchPoints||0],['Language',n.language||'-'],['Time zone',(Intl.DateTimeFormat().resolvedOptions().timeZone)||'-'],
-    ['Connection',(c.effectiveType||'-')+(c.downlink?' · '+c.downlink+' Mbps':'')+(c.rtt?' · '+c.rtt+' ms':'')],['Online',n.onLine?'yes':'no'],['Cookies',n.cookieEnabled?'on':'off']];
-  if(u&&u.platform)rows.splice(2,0,['Platform',u.platform]);
-  return rows;
-}
-let batRow=null;
-if(navigator.getBattery)navigator.getBattery().then(b=>{batRow=['Battery',Math.round(b.level*100)+'%'+(b.charging?' (charging)':'')]}).catch(()=>{});
+let webDev={model:'',storage:null};
+try{const u=navigator.userAgentData;if(u&&u.getHighEntropyValues)u.getHighEntropyValues(['model']).then(h=>{webDev.model=h.model||''}).catch(()=>{})}catch(e){}
+try{if(navigator.storage&&navigator.storage.estimate)navigator.storage.estimate().then(e=>{webDev.storage=e.quota?e.quota/1048576:null}).catch(()=>{})}catch(e){}
+let detKey='',lastDev={};
 function drawDetails(d){
   const box=g('hDet');if(!box)return;
-  const host=[];
-  if(d.os)host.push(['Runs on',(d.platform==='apk'?'This phone':d.platform==='exe'?'This PC':'Server')+' · '+d.os]);
-  if(d.model)host.push(['Device / name',d.model]);
-  if(d.cpu)host.push(['Processor',d.cpu+(d.arch?' ('+d.arch+')':'')]);
-  if(d.cores)host.push(['CPU cores',d.cores]);
-  if(d.ram_total!=null)host.push(['RAM',fmtMB(d.ram_free)+' free of '+fmtMB(d.ram_total)]);
-  if(d.disk_total!=null)host.push(['Storage',fmtMB(d.disk_free)+' free of '+fmtMB(d.disk_total)]);
-  if(d.python)host.push(['Python / app',d.python+' · v'+d.version]);
-  const rows=clientDetails();if(batRow)rows.push(batRow);
-  const tab=(t,r)=>'<div class="nx-dh">'+t+'</div>'+r.map(x=>'<div class="nx-dr"><span>'+x[0]+'</span><b>'+String(x[1]).replace(/[<>&]/g,'')+'</b></div>').join('');
-  box.innerHTML=tab('THIS SCREEN / BROWSER',rows)+(host.length?tab('MACHINE THE APP RUNS ON',host):'');
+  d=d||{};const own=d.platform==='apk'||d.platform==='exe';
+  const n=navigator;
+  const rows=own?[
+    [d.platform==='apk'?'Phone model':'PC model',d.model||'-'],
+    ['Processor',d.cpu||'-'],
+    ['CPU cores',d.cores||n.hardwareConcurrency||'-'],
+    ['RAM',d.ram_total!=null?fmtMB(d.ram_total)+' ('+fmtMB(d.ram_free)+' free)':'-'],
+    ['Storage',d.disk_total!=null?fmtMB(d.disk_total)+' ('+fmtMB(d.disk_free)+' free)':'-']
+  ]:[   // opened in a normal browser: the page can only see what the browser tells it
+    ['Model',webDev.model||(/Android/.test(n.userAgent)?'Android phone':/Windows/.test(n.userAgent)?'Windows PC':'-')],
+    ['Processor','- (not visible in a browser)'],
+    ['CPU cores',n.hardwareConcurrency||'-'],
+    ['RAM',n.deviceMemory?'about '+n.deviceMemory+' GB':'-'],
+    ['Storage',webDev.storage?'browser quota '+fmtMB(webDev.storage):'-']
+  ];
+  const key=JSON.stringify(rows);if(key===detKey)return;detKey=key;
+  box.textContent='';
+  rows.forEach(r=>{const row=document.createElement('div');row.className='nx-dr';const a=document.createElement('i');a.textContent=r[0];const b=document.createElement('em');b.textContent=String(r[1]);row.append(a,b);box.appendChild(row)});
 }
 const lat=[];let hudT=0;
 async function hudTick(first){
-  if(mode!=='hud'||document.hidden)return;
+  clearTimeout(hudT);
+  if(mode!=='hud')return;
+  hudT=setTimeout(hudTick,document.hidden?2000:4000);   // schedule first: an error below can never stop the refresh
+  if(document.hidden)return;
   const t0=performance.now();let ms=null;try{await fetch('/api/ping',{cache:'no-store'});ms=Math.round(performance.now()-t0)}catch(e){}
   if(ms!=null){lat.push(ms);if(lat.length>60)lat.shift()}
   g('hL').textContent=ms==null?'OFFLINE':ms+' ms';g('hLs').textContent=lat.length>2?'avg '+Math.round(lat.reduce((a,b)=>a+b,0)/lat.length)+' ms':'server ping';
@@ -569,14 +574,12 @@ async function hudTick(first){
   const c=navigator.connection||{};g('hN').textContent=navigator.onLine?(c.effectiveType||'ONLINE').toUpperCase():'OFFLINE';
   g('hNs').textContent=(c.downlink?c.downlink+' Mbps':'')+(c.saveData?' · data saver':'');
   g('hS').textContent=stats.n;g('hB').textContent=bytes(stats.b);g('hBs').textContent=stats.t>1?'avg '+((stats.b/stats.t)/1048576).toFixed(1)+' MB/s':'';
-  const cores=navigator.hardwareConcurrency||'?',mem=navigator.deviceMemory;drawDetails({});g('hD').textContent=cores+' CORES';g('hDs').textContent=(mem?mem+' GB RAM · ':'')+screen.width+'×'+screen.height;
-  if(navigator.getBattery)try{const b=await navigator.getBattery();g('hDs').textContent+=' · '+Math.round(b.level*100)+'%'+(b.charging?' ⚡':'')}catch(e){}
+  drawDetails(lastDev);
   try{const r=await fetch('/api/sys',{headers:authH(),cache:'no-store'});if(r.ok){const j=await r.json();
     const u=j.uptime;g('hU').textContent=u>=3600?Math.floor(u/3600)+'h '+Math.floor(u%3600/60)+'m':Math.floor(u/60)+'m '+(u%60)+'s';g('hUs').textContent='keeps videos '+j.keep_min+' min';
     g('hF').textContent=j.files;g('hFs').textContent=j.jobs+' parallel jobs';g('hC').textContent=j.cache_max?(j.cache_mb+' / '+j.cache_max+' MB'):(j.cache_mb+' MB used · UNLIMITED');g('hCm').style.width=(j.cache_max?Math.min(100,j.cache_mb/j.cache_max*100):Math.min(100,(j.cache_mb+j.free_mb)?j.cache_mb/(j.cache_mb+j.free_mb)*100:0))+'%';
-    drawDetails(j.device||{});
+    lastDev=j.device||{};drawDetails(lastDev);
     g('hE').textContent=j.engine||'READY';g('hEs').textContent='ffmpeg '+(j.ffmpeg?'ON':'OFF')}}catch(e){}
-  clearTimeout(hudT);hudT=setTimeout(hudTick,4000);
 }
 
 /* ---------- settings additions ---------- */

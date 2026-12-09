@@ -231,3 +231,8 @@ All buttons are now enabled (SNAP, CLIP, MP3, GIF, NO SOUND, POP-OUT, SHARE, INF
 - NO SOUND: with ffmpeg = normal. Without ffmpeg = the sound track of the MP4 is switched off inside the file (instant, same size).
 - MP3: with ffmpeg = real MP3. Without ffmpeg = the sound is saved as M4A (AAC) - plays everywhere; the whole sound, not only the marked part.
 - Videos that are not MP4 (e.g. WEBM) need ffmpeg for NO SOUND / MP3.
+
+NEW IN v55
+- CLIP / GIF with no marks set no longer show an error: they cut 10 s / 5 s from where the video is now. MARK IN / MARK OUT still choose the part.
+- SYSTEM tab: no more blinking / freezing (the refresh loop could stop after the tab was hidden, and the details list was redrawn every 4 s).
+- PHONE / PC DETAILS now shows only: model, processor, CPU cores, RAM, storage (phone app = the phone, Windows app = the PC).
