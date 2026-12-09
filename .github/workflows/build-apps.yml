@@ -1,4 +1,4 @@
-name: Build apps (Windows EXE + Android APK)
+name: Build apps (ERROR HUB)
 
 # This small file never needs to change again. All the real build steps are in the normal folders ci/windows and ci/android.
 # How to run: GitHub > Actions > "Build apps" > Run workflow (give a new release name each time, e.g. v1.0.5).
