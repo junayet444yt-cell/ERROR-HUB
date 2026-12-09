@@ -137,8 +137,8 @@ function renderProf(){
   const box=g('pfQs');box.textContent='';
   QS.forEach(([v,l])=>{const b=E('button','chip');b.type='button';b.textContent=l;b.setAttribute('role','radio');b.setAttribute('aria-checked',quality===v);b.onclick=()=>{quality=v;store.set('evdQ',v);drawChips();renderProf();toast('Default quality '+l)};box.appendChild(b)});
   g('pfIn').style.display=on?'none':'';g('pfOut').style.display=on?'':'none';
-  g('pfIn').innerHTML=(C.gid?GI+' ':'')+(C.gid?'SIGN IN WITH GOOGLE':'SIGN IN');
-  g('pfIn').style.display=(!on&&(C.gid||C.email))?'':'none';
+  g('pfIn').innerHTML=(evProf.canGoogle()?GI+' ':'')+(evProf.canGoogle()?'SIGN IN WITH GOOGLE':'SIGN IN');
+  g('pfIn').style.display=(!on&&(evProf.canGoogle()||C.email))?'':'none';
   g('pfNote').textContent=on?'Your profile and history are saved only in this browser.':((C.gid||C.email)?'Sign in to keep your name and picture here.':'Sign-in is not set up on this site yet.');
 }
 g('pfName').onchange=()=>{const P=evProf.get();evProf.set(Object.assign({},P,{name:g('pfName').value.trim().slice(0,40)}));renderProf()};

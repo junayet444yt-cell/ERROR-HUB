@@ -340,8 +340,9 @@ def _worker_conf():
 AUTH_URL, AUTH_KEY = _worker_conf()
 EMAIL_ON = bool(AUTH_URL and AUTH_KEY) and os.environ.get("EMAIL_VERIFY", "1") != "0"   # e-mail code login (needs the Worker)
 GOOGLE_CLIENT_ID = (os.environ.get("GOOGLE_CLIENT_ID") or "121876961588-grelpccf8ekdcegd376j9manas9tg202.apps.googleusercontent.com").strip()                           # "Sign in with Google" (see README)
+GOOGLE_ANDROID_ID = os.environ.get("GOOGLE_ANDROID_CLIENT_ID") or "121876961588-2kvudm77p7ra164nmi69ov1ik829t78f.apps.googleusercontent.com"   # Android client of the same project
 GOOGLE_ON = bool(GOOGLE_CLIENT_ID) and os.environ.get("GOOGLE_LOGIN", "1") != "0"
-AUTH_ON = (EMAIL_ON or GOOGLE_ON)   # no Worker and no Google client = no login gate
+AUTH_ON = EMAIL_ON   # the login gate needs the e-mail Worker; Google login is an optional extra (profile) and never locks anybody out
 # Key that signs the tokens we issue ourselves after a Google login (set SECRET_KEY so logins survive a restart).
 LOCAL_KEY = os.environ.get("SECRET_KEY") or AUTH_KEY or secrets.token_hex(32)
 
@@ -968,7 +969,7 @@ def auth_google():
     except Exception:
         return jsonify(error="Could not reach Google. Check your internet and try again."), 502
     email = str(info.get("email") or "").lower()
-    ok = (info.get("aud") == GOOGLE_CLIENT_ID and str(info.get("email_verified")).lower() == "true"
+    ok = (info.get("aud") in (GOOGLE_CLIENT_ID, GOOGLE_ANDROID_ID) and str(info.get("email_verified")).lower() == "true"
           and info.get("iss") in ("accounts.google.com", "https://accounts.google.com")
           and int(info.get("exp") or 0) > time.time() and email and "|" not in email)
     if not ok:

@@ -21,7 +21,7 @@ The Client ID is already built into app.py (env GOOGLE_CLIENT_ID overrides it). 
 2. Authorized JavaScript origins: add your site address, e.g. https://YOUR-APP.onrender.com (and http://localhost:10000 for testing).
 3. Copy the Client ID and add it on Render > Environment:  GOOGLE_CLIENT_ID = xxxx.apps.googleusercontent.com
 4. Also set SECRET_KEY (any long random text) so people stay signed in after the server restarts.
-5. Redeploy. The sign-in window now shows the Google button. With a Google ID set, people must sign in (Google or e-mail code) before downloading.
+5. Redeploy. The sign-in window now shows the Google button. Google login is optional (it fills the Profile); only the e-mail Worker makes sign-in compulsory.
    Profile tab (PROFILE in the mode bar): name, picture, stats, default quality, export data, sign out.
    Note: Google blocks its login inside the Android WebView app; use the website in Chrome, or the e-mail code login there.
 

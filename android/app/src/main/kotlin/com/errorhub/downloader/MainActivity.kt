@@ -1,6 +1,9 @@
 package com.errorhub.downloader
 
 import android.accounts.AccountManager
+import com.google.android.gms.auth.api.signin.GoogleSignIn
+import com.google.android.gms.auth.api.signin.GoogleSignInOptions
+import com.google.android.gms.common.api.ApiException
 import android.app.Activity
 import android.app.AlertDialog
 import android.content.ClipboardManager
@@ -40,6 +43,7 @@ class MainActivity : Activity() {
     private val reqFile = 4711
     private val reqAccount = 4712
     private val reqLogin = 4713
+    private val reqGoogle = 4714
     private val prefs by lazy { getSharedPreferences("errorhub", Context.MODE_PRIVATE) }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -48,8 +52,7 @@ class MainActivity : Activity() {
         setContentView(web)
         setupWebView()
         web.loadData("<html><body style='background:#08020f;color:#e8dcc0;font-family:sans-serif;display:flex;align-items:center;justify-content:center;height:100vh;margin:0'>Starting ERROR HUB…</body></html>", "text/html", "utf-8")
-        val saved = prefs.getString("account", "") ?: ""
-        if (saved.isNotEmpty() && allowed(saved)) startServer() else askAccount()
+        startServer()   // no Gmail account chooser at start any more
     }
 
     // ---- the app opens only after you pick a Google account that is on THIS phone (and, if a list is set, is on the allowed list) ----
@@ -129,6 +132,18 @@ class MainActivity : Activity() {
             } else accountDenied(email)
             return
         }
+        if (requestCode == reqGoogle) {
+            var tok = ""
+            var err = ""
+            try {
+                tok = GoogleSignIn.getSignedInAccountFromIntent(data).getResult(ApiException::class.java).idToken ?: ""
+                if (tok.isEmpty()) err = "Google gave no token."
+            } catch (e: ApiException) {
+                err = if (e.statusCode == 12501) "Google sign-in was cancelled." else "Google sign-in failed (code " + e.statusCode + ")."
+            } catch (e: Exception) { err = "Google sign-in failed." }
+            web.evaluateJavascript("window.nativeGoogle&&window.nativeGoogle('" + tok + "','" + err + "')", null)
+            return
+        }
         if (requestCode == reqLogin) {
             web.evaluateJavascript("window.loginDone&&window.loginDone('" + (data?.getStringExtra("site") ?: "") + "'," + (resultCode == RESULT_OK) + ")", null)
             return
@@ -143,6 +158,19 @@ class MainActivity : Activity() {
         @JavascriptInterface
         fun login(site: String) {
             runOnUiThread { startActivityForResult(Intent(this@MainActivity, LoginActivity::class.java).putExtra("site", site), reqLogin) }
+        }
+
+        @JavascriptInterface
+        fun googleSignIn(webClientId: String) {
+            runOnUiThread {
+                try {
+                    val opts = GoogleSignInOptions.Builder(GoogleSignInOptions.DEFAULT_SIGN_IN).requestIdToken(webClientId).requestEmail().build()
+                    val client = GoogleSignIn.getClient(this@MainActivity, opts)
+                    client.signOut().addOnCompleteListener { startActivityForResult(client.signInIntent, reqGoogle) }   // signOut first = the account list always shows
+                } catch (e: Exception) {
+                    web.evaluateJavascript("window.nativeGoogle&&window.nativeGoogle('','Google sign-in could not start.')", null)
+                }
+            }
         }
 
         @JavascriptInterface

@@ -8,6 +8,15 @@ android {
     namespace 'com.errorhub.downloader'
     compileSdk 34
 
+    signingConfigs {
+        shared {   // the same key on every build, so the Google SHA-1 never changes
+            storeFile file('errorhub.jks')
+            storePassword 'errorhub123'
+            keyAlias 'errorhub'
+            keyPassword 'errorhub123'
+        }
+    }
+
     defaultConfig {
         applicationId "com.errorhub.downloader"
         minSdk 29
@@ -17,6 +26,10 @@ android {
         ndk {
             abiFilters "arm64-v8a"   // Python 3.12 supports 64-bit only (armeabi-v7a made the build fail)
         }
+    }
+    buildTypes {
+        debug { signingConfig signingConfigs.shared }
+        release { signingConfig signingConfigs.shared }
     }
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17
@@ -30,6 +43,10 @@ android {
             useLegacyPackaging = true   // libs are unpacked on the phone, so libffmpeg.so can be started as a program
         }
     }
+}
+
+dependencies {
+    implementation 'com.google.android.gms:play-services-auth:21.2.0'   // Sign in with Google
 }
 
 chaquopy {

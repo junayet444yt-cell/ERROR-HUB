@@ -632,6 +632,7 @@ html.lock,html.lock body{overflow:hidden;height:100%}
     <button id="mailgo" class="go" type="button">Send code</button>
     <button id="mailagain" class="ghost" type="button" style="display:none">Send code again</button>
     <button id="mailback" class="ghost" type="button" style="display:none">Change email</button>
+    <button id="mailx" class="ghost" type="button" style="display:none">Close</button>
   </div>
   <div id="gwrap" style="display:none"><div class="orline"><span>or</span></div><div id="gbtn"></div></div>
 </div></div>
@@ -751,15 +752,20 @@ let AUTHCFG={email:true,gid:'',req:false};
 function loadGis(cb){
   if(window.google&&google.accounts&&google.accounts.id)return cb();
   let sc=document.getElementById('gis');
-  if(!sc){sc=document.createElement('script');sc.id='gis';sc.src='https://accounts.google.com/gsi/client';sc.async=true;document.head.appendChild(sc)}
+  if(!sc){sc=document.createElement('script');sc.id='gis';sc.src='https://accounts.google.com/gsi/client?hl=en';sc.async=true;document.head.appendChild(sc)}
   sc.addEventListener('load',cb);sc.addEventListener('error',()=>mailErr('Could not load Google. Check your internet and try again.'));
 }
 function drawGoogle(){
-  const box=$('gbtn');if(!AUTHCFG.gid){$('gwrap').style.display='none';return}
+  const box=$('gbtn');
+  if(AUTHCFG.gid&&window.AndroidBridge&&typeof AndroidBridge.googleSignIn!=='undefined'){   // phone app: Google's own account list (the browser button is blocked inside the app)
+    $('gwrap').style.display='block';$('gwrap').querySelector('.orline').style.display=AUTHCFG.email?'flex':'none';
+    box.innerHTML='<button class="gfall" type="button"><svg class="ic" aria-hidden="true"><use href="#i-g"/></svg>Continue with Google</button>';
+    box.firstChild.onclick=()=>{mailErr('');AndroidBridge.googleSignIn(AUTHCFG.gid)};return}
+  if(!AUTHCFG.gid||window.AndroidBridge){$('gwrap').style.display='none';return}
   $('gwrap').style.display='block';$('gwrap').querySelector('.orline').style.display=AUTHCFG.email?'flex':'none';
   loadGis(()=>{try{
-    google.accounts.id.initialize({client_id:AUTHCFG.gid,callback:onGoogle,ux_mode:'popup'});
-    box.textContent='';google.accounts.id.renderButton(box,{theme:'filled_black',size:'large',shape:'pill',text:'continue_with',width:260});
+    google.accounts.id.initialize({client_id:AUTHCFG.gid,callback:onGoogle,ux_mode:'popup',auto_select:false});
+    box.textContent='';google.accounts.id.renderButton(box,{theme:'filled_black',size:'large',shape:'pill',text:'continue_with',width:260,locale:'en'});
   }catch(e){mailErr('Google login could not start.')}});
 }
 async function onGoogle(resp){
@@ -773,10 +779,12 @@ async function onGoogle(resp){
     $('mail').style.display='none';say('Signed in as '+d.email+'. You can download now.');checkAuth();
   }catch(e){mailErr(e.message)}
 }
+window.nativeGoogle=(tok,err)=>{if(err||!tok){mailErr(err||'Google sign-in failed.');return}onGoogle({credential:tok})};
 function openMail(){
   mailStep1();
   if(!AUTHCFG.email){['mailin','mailgo'].forEach(i=>$(i).style.display='none');$('mailtext').textContent='Sign in with your Google account to continue.'}
   $('mailtitle').textContent=AUTHCFG.gid?'Sign in':'Verify your email';
+  $('mailx').style.display=AUTHCFG.req?'none':'block';
   $('mail').style.display='flex';drawGoogle();
   if(AUTHCFG.email)setTimeout(()=>$('mailin').focus(),150);
 }
@@ -784,7 +792,7 @@ function openMail(){
 function getProf(){try{return JSON.parse(localStorage.getItem('evProf')||'null')||{}}catch(e){return {}}}
 function setProf(p){const o=getProf();const keep=(o.email&&o.email===p.email)?o:{};try{localStorage.setItem('evProf',JSON.stringify(Object.assign({since:Date.now()},keep,p)))}catch(e){}document.dispatchEvent(new Event('evprof'))}
 function evSignOut(){authTok='';try{localStorage.removeItem('evAuth');localStorage.removeItem('evProf')}catch(e){}try{window.google&&google.accounts&&google.accounts.id.disableAutoSelect()}catch(e){}document.dispatchEvent(new Event('evprof'));panelShow(false);if(AUTHCFG.req)openMail()}
-window.evProf={get:getProf,set:setProf,signOut:evSignOut,signIn:()=>{panelShow(false);openMail()},cfg:()=>AUTHCFG};
+window.evProf={canGoogle:()=>!!AUTHCFG.gid&&(!window.AndroidBridge||typeof AndroidBridge.googleSignIn!=='undefined'),get:getProf,set:setProf,signOut:evSignOut,signIn:()=>{panelShow(false);openMail()},cfg:()=>AUTHCFG};
 function startResend(){clearInterval(resendI);resendT=45;const b=$('mailagain');b.disabled=true;const tick=()=>{if(resendT<=0){clearInterval(resendI);b.disabled=false;b.textContent='Send code again';return}b.textContent='Send again in '+resendT+'s';resendT--};tick();resendI=setInterval(tick,1000)}
 async function sendCode(em){
   mailErr('');$('mailgo').disabled=true;
@@ -823,6 +831,7 @@ $('mailgo').onclick=async()=>{
 };
 $('mailagain').onclick=()=>sendCode(mailAddr);
 $('mailback').onclick=mailStep1;
+$('mailx').onclick=()=>{$('mail').style.display='none'};
 $('mailin').addEventListener('keydown',e=>{if(e.key==='Enter')$('mailgo').click()});
 $('codein').addEventListener('keydown',e=>{if(e.key==='Enter')$('mailgo').click()});
 $('signout').onclick=evSignOut;
