@@ -15,6 +15,16 @@ DEPLOY ON RENDER
    PRIVATE site: Environment > add ACCESS_PASSWORD = your password.
 4. Open the Render link. Test with one video link.
 
+GOOGLE LOGIN (Sign in with Google) - NEW
+The Client ID is already built into app.py (env GOOGLE_CLIENT_ID overrides it). You only need step 2 below (add your site address in Google Cloud) and SECRET_KEY.
+1. console.cloud.google.com > APIs & Services > Credentials > Create credentials > OAuth client ID > Web application.
+2. Authorized JavaScript origins: add your site address, e.g. https://YOUR-APP.onrender.com (and http://localhost:10000 for testing).
+3. Copy the Client ID and add it on Render > Environment:  GOOGLE_CLIENT_ID = xxxx.apps.googleusercontent.com
+4. Also set SECRET_KEY (any long random text) so people stay signed in after the server restarts.
+5. Redeploy. The sign-in window now shows the Google button. With a Google ID set, people must sign in (Google or e-mail code) before downloading.
+   Profile tab (PROFILE in the mode bar): name, picture, stats, default quality, export data, sign out.
+   Note: Google blocks its login inside the Android WebView app; use the website in Chrome, or the e-mail code login there.
+
 SETTINGS (Render > Environment, all optional)
 ACCESS_PASSWORD  password (empty = public)
 MAX_MB           biggest video in MB, default 2048 (2 GB)
@@ -24,6 +34,8 @@ KEEP_MINUTES     how long videos stay on the server, default 20
 MAX_JOBS         downloads at the same time, default 2
 MAX_CACHE_MB     total disk for saved videos, default 4500
 CONTACT_EMAIL    shown in the page footer (good for a public site)
+GOOGLE_CLIENT_ID  Google OAuth client ID (turns on Sign in with Google)
+SECRET_KEY       long random text, keeps sign-ins valid after restart
 PROXY_URL        proxy for sites that block the server, e.g. socks5://user:pass@host:port
 BLOCKED_SITES   comma list of ADDITIONAL blocked sites (Reddit and adult sites are always blocked)
 COOKIES_B64      Instagram login cookies (base64 of cookies.txt) - or upload cookies.txt
@@ -175,3 +187,18 @@ v45 - PREMIUM LOOK
 * Smaller sizes on phones (text, buttons, fields), champagne/violet premium styling.
 * Loading card while a video is being found (steps Find / Prepare / Save, seconds counter, skeleton preview).
 * Premium player: big play button, seek bar, time, speed (0.75x-2x), mute, full screen; audio files get an equaliser look.
+
+NEXUS FEATURES (v46)
+====================
+SINGLE / BATCH / HISTORY / SYSTEM tabs at the top, and a command palette (Ctrl+K or the key at the right of the tabs).
+- Link scanner: shows the site and kind (Reel, Short, Post ...) while you type.
+- TURBO download: saves in parallel parts with a live speed graph, ETA, pause / resume and cancel.
+  On Chrome / Edge it streams straight to the file you choose. Elsewhere it builds the file in memory (up to 600 MB), bigger ones use the normal download. The Android app keeps its own native download.
+- BATCH queue: paste up to 20 links, one per line. Waits automatically when the server rate limit is reached. SAVE ALL downloads every ready file.
+- HISTORY: searchable list kept only in this browser, RE-FETCH, copy link, export JSON.
+- LAB under every video: SNAP (PNG of the current frame), CLIP (cut IN to OUT), MP3 (whole video or the marked part), GIF (up to 15 s), NO SOUND, POP-OUT (picture in picture), SHARE, INFO (codec, resolution, fps, bitrate).
+  CLIP / MP3 / GIF / NO SOUND need ffmpeg on the server (the Dockerfile already installs it). Uses the same limits as normal fetches (RATE_MAX per 10 minutes for tools).
+- Player: double-tap left / right = 10 s, keyboard shortcuts (press ? to see them), frame step, speed up to 4x, A-B loop, audio spectrum for MP3.
+- SYSTEM HUD: live latency graph, network type, server uptime, files and storage, engine version, device info.
+- Settings (gear): 5 colour themes, turbo on/off, sound effects, vibration, detect copied links, notify when ready.
+New server endpoints: /api/sys, /api/probe/<id>, /api/tool. New files: static/nexus.js, static/nexus.css.

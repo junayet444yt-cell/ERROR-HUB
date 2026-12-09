@@ -424,6 +424,16 @@ main{max-width:520px;padding:0 14px 110px}
 #codein{font-size:21px}
 @media (min-width:700px){main{max-width:560px}}
 
+.ic{width:15px;height:15px;flex:none;display:inline-block;vertical-align:middle}
+.sites span{display:inline-flex;align-items:center;gap:6px}
+.sites .s-yt:hover{border-color:#f00}.sites .s-ig:hover{border-color:#d62976}.sites .s-tt:hover{border-color:#25f4ee}.sites .s-fb:hover{border-color:#1877f2}.sites .s-x:hover{border-color:#fff}
+.pbtn .ic{width:17px;height:17px;margin-right:7px;vertical-align:-3px}
+/* Google login */
+.orline{display:flex;align-items:center;gap:10px;margin:14px 0 10px;color:var(--mut);font:700 11px var(--disp);letter-spacing:.2em;text-transform:uppercase}
+.orline::before,.orline::after{content:"";flex:1;height:1px;background:rgba(255,255,255,.16)}
+#gbtn{display:flex;justify-content:center;min-height:44px}
+.gfall{display:inline-flex;align-items:center;gap:8px;height:44px;padding:0 18px;border-radius:22px;border:1px solid rgba(255,255,255,.25);background:#fff;color:#1f1f1f;font:700 14px var(--ui);cursor:pointer}
+.gfall .ic{width:18px;height:18px}
 /* ----- opening screen ----- */
 html.lock,html.lock body{overflow:hidden;height:100%}
 #splash{position:fixed;inset:0;z-index:300;display:flex;flex-direction:column;align-items:center;justify-content:center;
@@ -443,14 +453,6 @@ html.lock,html.lock body{overflow:hidden;height:100%}
 .sp-track i{display:block;height:100%;border-radius:5px;transform-origin:left;transform:scaleX(0);background:linear-gradient(90deg,#22d3ee,#7c3aed,#ec4899);box-shadow:0 0 16px rgba(124,58,237,.8)}
 .sp-row{display:flex;justify-content:space-between;margin-top:10px;font-size:12px;color:var(--mut)}
 .sp-row b{color:#fff;font:800 11.5px var(--disp)}
-.sp-slide{position:absolute;left:22px;right:22px;bottom:calc(30px + env(safe-area-inset-bottom,0px));height:58px;border-radius:29px;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.15);overflow:hidden;
-  opacity:0;transform:translateY(26px);pointer-events:none;transition:opacity .5s,transform .5s;--f:0px;--o:1}
-.sp-slide.on{opacity:1;transform:none;pointer-events:auto}
-.sp-slide::before{content:"";position:absolute;left:0;top:0;bottom:0;width:var(--f);background:linear-gradient(90deg,rgba(124,58,237,.55),rgba(14,165,233,.5))}
-.sp-t{position:absolute;inset:0;display:grid;place-items:center;padding-left:34px;font:800 11px var(--disp);letter-spacing:.3em;text-transform:uppercase;opacity:var(--o);
-  background:linear-gradient(90deg,#8a84b8 25%,#fff 50%,#8a84b8 75%) 0 0/220% 100%;-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;animation:shine 2.4s linear infinite}
-.sp-h{position:absolute;left:5px;top:5px;width:46px;height:46px;border-radius:50%;display:grid;place-items:center;color:#fff;cursor:grab;touch-action:none;background:linear-gradient(135deg,#7c3aed,#0ea5e9);box-shadow:0 8px 24px -4px rgba(99,70,240,.9)}
-.sp-h svg{width:22px;height:22px}
 @keyframes spin{to{transform:rotate(360deg)}}
 
 /* ----- premium loading card ----- */
@@ -501,8 +503,18 @@ html.lock,html.lock body{overflow:hidden;height:100%}
 .player:fullscreen video{max-height:100vh;height:100%}
 @media (prefers-reduced-motion:reduce){.sp-glow,.sp-ring,.lc-orb i,.skel i,.pnote span{animation:none}}
 </style>
+<link rel="stylesheet" href="/static/nexus.css">
 </head>
 <body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false"><defs>
+<linearGradient id="igg" x1="0" y1="1" x2="1" y2="0"><stop offset="0" stop-color="#feda75"/><stop offset=".3" stop-color="#fa7e1e"/><stop offset=".55" stop-color="#d62976"/><stop offset=".8" stop-color="#962fbf"/><stop offset="1" stop-color="#4f5bd5"/></linearGradient></defs>
+<symbol id="i-yt" viewBox="0 0 24 24"><rect x="1" y="4.6" width="22" height="14.8" rx="4.4" fill="#f00"/><path d="M10 8.6l5.4 3.4-5.4 3.4z" fill="#fff"/></symbol>
+<symbol id="i-ig" viewBox="0 0 24 24"><rect x="1.8" y="1.8" width="20.4" height="20.4" rx="6" fill="url(#igg)"/><rect x="6" y="6" width="12" height="12" rx="3.7" fill="none" stroke="#fff" stroke-width="1.7"/><circle cx="12" cy="12" r="2.9" fill="none" stroke="#fff" stroke-width="1.7"/><circle cx="16.5" cy="7.5" r="1.05" fill="#fff"/></symbol>
+<symbol id="i-tt" viewBox="0 0 24 24"><path transform="translate(-.7 .6)" fill="#25f4ee" d="M12.525.02c1.31-.02 2.61-.01 3.91-.02.08 1.53.63 3.09 1.75 4.17 1.12 1.11 2.7 1.62 4.24 1.79v4.03c-1.44-.05-2.89-.35-4.2-.97-.57-.26-1.1-.59-1.62-.93-.01 2.92.01 5.84-.02 8.75-.08 1.4-.54 2.79-1.35 3.94-1.31 1.92-3.58 3.17-5.91 3.21-1.43.08-2.86-.31-4.08-1.03-2.02-1.19-3.44-3.37-3.65-5.71-.02-.5-.03-1-.01-1.49.18-1.9 1.12-3.72 2.58-4.96 1.66-1.44 3.98-2.13 6.15-1.72.02 1.48-.04 2.96-.04 4.44-.99-.32-2.15-.23-3.02.37-.63.41-1.11 1.04-1.36 1.75-.21.51-.15 1.07-.14 1.61.24 1.64 1.82 3.02 3.5 2.87 1.12-.01 2.19-.66 2.77-1.61.19-.33.4-.67.41-1.06.1-1.79.06-3.57.07-5.36.01-4.03-.01-8.05.02-12.07z"/><path transform="translate(.7 -.4)" fill="#fe2c55" d="M12.525.02c1.31-.02 2.61-.01 3.91-.02.08 1.53.63 3.09 1.75 4.17 1.12 1.11 2.7 1.62 4.24 1.79v4.03c-1.44-.05-2.89-.35-4.2-.97-.57-.26-1.1-.59-1.62-.93-.01 2.92.01 5.84-.02 8.75-.08 1.4-.54 2.79-1.35 3.94-1.31 1.92-3.58 3.17-5.91 3.21-1.43.08-2.86-.31-4.08-1.03-2.02-1.19-3.44-3.37-3.65-5.71-.02-.5-.03-1-.01-1.49.18-1.9 1.12-3.72 2.58-4.96 1.66-1.44 3.98-2.13 6.15-1.72.02 1.48-.04 2.96-.04 4.44-.99-.32-2.15-.23-3.02.37-.63.41-1.11 1.04-1.36 1.75-.21.51-.15 1.07-.14 1.61.24 1.64 1.82 3.02 3.5 2.87 1.12-.01 2.19-.66 2.77-1.61.19-.33.4-.67.41-1.06.1-1.79.06-3.57.07-5.36.01-4.03-.01-8.05.02-12.07z"/><path fill="#fff" d="M12.525.02c1.31-.02 2.61-.01 3.91-.02.08 1.53.63 3.09 1.75 4.17 1.12 1.11 2.7 1.62 4.24 1.79v4.03c-1.44-.05-2.89-.35-4.2-.97-.57-.26-1.1-.59-1.62-.93-.01 2.92.01 5.84-.02 8.75-.08 1.4-.54 2.79-1.35 3.94-1.31 1.92-3.58 3.17-5.91 3.21-1.43.08-2.86-.31-4.08-1.03-2.02-1.19-3.44-3.37-3.65-5.71-.02-.5-.03-1-.01-1.49.18-1.9 1.12-3.72 2.58-4.96 1.66-1.44 3.98-2.13 6.15-1.72.02 1.48-.04 2.96-.04 4.44-.99-.32-2.15-.23-3.02.37-.63.41-1.11 1.04-1.36 1.75-.21.51-.15 1.07-.14 1.61.24 1.64 1.82 3.02 3.5 2.87 1.12-.01 2.19-.66 2.77-1.61.19-.33.4-.67.41-1.06.1-1.79.06-3.57.07-5.36.01-4.03-.01-8.05.02-12.07z"/></symbol>
+<symbol id="i-fb" viewBox="0 0 24 24"><path fill="#1877f2" d="M9.101 23.691v-7.98H6.627v-3.667h2.474v-1.58c0-4.085 1.848-5.978 5.858-5.978.401 0 .955.042 1.468.103a8.68 8.68 0 0 1 1.141.195v3.325a8.623 8.623 0 0 0-.653-.036 26.805 26.805 0 0 0-.733-.009c-.707 0-1.259.096-1.675.309a1.686 1.686 0 0 0-.679.622c-.258.42-.374.995-.374 1.752v1.297h3.919l-.386 2.103-.287 1.564h-3.246v8.245C19.396 23.238 24 18.179 24 12.044c0-6.627-5.373-12-12-12s-12 5.373-12 12c0 5.628 3.874 10.35 9.101 11.647Z"/></symbol>
+<symbol id="i-x" viewBox="0 0 24 24"><path fill="#fff" d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z"/></symbol>
+<symbol id="i-g" viewBox="0 0 48 48"><path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/><path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/><path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/><path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/></symbol>
+</svg>
 <div id="splash" role="dialog" aria-label="Loading ERROR HUB">
   <div class="sp-glow"></div>
   <div class="sp-center">
@@ -510,10 +522,6 @@ html.lock,html.lock body{overflow:hidden;height:100%}
     <h1 class="sp-title">ERROR HUB</h1>
     <p class="sp-sub">DOWNLODER</p>
     <div class="sp-prog"><div class="sp-track"><i id="spfill"></i></div><div class="sp-row"><span id="sptip">Starting the engine…</span><b id="sppct">0%</b></div></div>
-  </div>
-  <div class="sp-slide" id="spslide" aria-hidden="true">
-    <span class="sp-t">Slide to open</span>
-    <div class="sp-h" id="sph" tabindex="0" role="button" aria-label="Slide to open"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M7 6l6 6-6 6M13 6l6 6-6 6"/></svg></div>
   </div>
 </div>
 <div id="bg" aria-hidden="true">
@@ -536,7 +544,7 @@ html.lock,html.lock body{overflow:hidden;height:100%}
       <a href="https://www.facebook.com/share/14sZEydEd2W/" target="_blank" rel="noopener noreferrer" aria-label="Follow us on Facebook"><svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true" fill="currentColor"><path d="M9.101 23.691v-7.98H6.627v-3.667h2.474v-1.58c0-4.085 1.848-5.978 5.858-5.978.401 0 .955.042 1.468.103a8.68 8.68 0 0 1 1.141.195v3.325a8.623 8.623 0 0 0-.653-.036 26.805 26.805 0 0 0-.733-.009c-.707 0-1.259.096-1.675.309a1.686 1.686 0 0 0-.679.622c-.258.42-.374.995-.374 1.752v1.297h3.919l-.386 2.103-.287 1.564h-3.246v8.245C19.396 23.238 24 18.179 24 12.044c0-6.627-5.373-12-12-12s-12 5.373-12 12c0 5.628 3.874 10.35 9.101 11.647Z"/></svg><span>Facebook</span></a>
     </div>
   </header>
-  <div class="hero"><span class="eyebrow"><i></i>PREMIUM DOWNLOADER</span><h2>Paste. <em>Watch.</em> Save.</h2><p>Any video link from YouTube, Instagram, TikTok, X and more.</p></div>
+  <div class="hero"><span class="eyebrow"><i></i>NEXUS CORE · NEXT-GEN DOWNLOADER</span><h2>Paste. <em>Watch.</em> Save.</h2><p>Turbo download, batch queue, clip &amp; GIF lab, media intel and more. Any link from YouTube, Instagram, TikTok, X and more.</p></div>
 
   <section class="sys" id="card"><div class="in">
     <div class="bar" id="bar" aria-hidden="true"><i></i></div>
@@ -550,7 +558,7 @@ html.lock,html.lock body{overflow:hidden;height:100%}
     <div class="qrow" id="qrow" role="radiogroup" aria-label="Video quality"><span class="qlab">QUALITY</span></div>
     <p class="qnote">Never upscaled. If that quality does not exist, you get the closest lower one.</p>
     <button class="go" id="go" type="button">Get Video</button>
-    <div class="sites" aria-label="Supported sites"><span>YouTube</span><span>Instagram</span><span>TikTok</span><span>Facebook</span><span>X</span></div>
+    <div class="sites" aria-label="Supported sites"><span class="s-yt"><svg class="ic" aria-hidden="true"><use href="#i-yt"/></svg> YouTube</span><span class="s-ig"><svg class="ic" aria-hidden="true"><use href="#i-ig"/></svg> Instagram</span><span class="s-tt"><svg class="ic" aria-hidden="true"><use href="#i-tt"/></svg> TikTok</span><span class="s-fb"><svg class="ic" aria-hidden="true"><use href="#i-fb"/></svg> Facebook</span><span class="s-x"><svg class="ic" aria-hidden="true"><use href="#i-x"/></svg> X</span></div>
     <input id="file" type="file" accept="video/*,image/*,.mkv,.mov,.m4v,.3gp,.webp,.avif" hidden>
   </div></section>
   <section class="sys" id="loadcard" style="display:none" aria-live="polite"><div class="in">
@@ -607,7 +615,7 @@ html.lock,html.lock body{overflow:hidden;height:100%}
   <p class="eng" id="eng"></p>
   <div id="acct" style="display:none">
     <p class="cap" style="margin-top:20px">Login (fixes blocked or login-only videos)</p>
-    <div class="btns" style="flex-wrap:wrap;gap:8px"><button class="pbtn" data-login="youtube" type="button">YouTube / Google</button><button class="pbtn" data-login="instagram" type="button">Instagram</button><button class="pbtn" data-login="facebook" type="button">Facebook</button><button class="pbtn" data-login="x" type="button">X</button></div>
+    <div class="btns" style="flex-wrap:wrap;gap:8px"><button class="pbtn" data-login="youtube" type="button"><svg class="ic" aria-hidden="true"><use href="#i-g"/></svg>YouTube / Google</button><button class="pbtn" data-login="instagram" type="button"><svg class="ic" aria-hidden="true"><use href="#i-ig"/></svg>Instagram</button><button class="pbtn" data-login="facebook" type="button"><svg class="ic" aria-hidden="true"><use href="#i-fb"/></svg>Facebook</button><button class="pbtn" data-login="x" type="button"><svg class="ic" aria-hidden="true"><use href="#i-x"/></svg>X</button></div>
     <p style="font-size:13px;color:var(--mut);margin:8px 0 0">Log in once inside the app, then press Done. The login stays on this phone only.</p>
     <div class="row"><span id="gacct">Google account: -</span><button class="pbtn" id="gswitch" type="button">Switch</button></div>
   </div>
@@ -625,6 +633,7 @@ html.lock,html.lock body{overflow:hidden;height:100%}
     <button id="mailagain" class="ghost" type="button" style="display:none">Send code again</button>
     <button id="mailback" class="ghost" type="button" style="display:none">Change email</button>
   </div>
+  <div id="gwrap" style="display:none"><div class="orline"><span>or</span></div><div id="gbtn"></div></div>
 </div></div>
 <div id="age" class="agegate" role="dialog" aria-modal="true" aria-labelledby="agetitle" style="display:none"><div class="agebox">
   <div class="ageicon">18+</div>
@@ -738,7 +747,44 @@ const authH=()=>authTok?{'X-Auth':authTok}:{};
 let mailStep=1,mailAddr='',resendT=0,resendI=0;
 const mailErr=t=>{$('mailerr').textContent=t||''};
 function mailStep1(){mailStep=1;$('mailin').style.display='block';$('codein').style.display='none';$('codein').value='';$('mailgo').textContent='Send code';$('mailagain').style.display='none';$('mailback').style.display='none';$('mailtext').textContent='Enter your email address. We send you a 6-digit code.';mailErr('')}
-function openMail(){mailStep1();$('mail').style.display='flex';setTimeout(()=>$('mailin').focus(),150)}
+let AUTHCFG={email:true,gid:'',req:false};
+function loadGis(cb){
+  if(window.google&&google.accounts&&google.accounts.id)return cb();
+  let sc=document.getElementById('gis');
+  if(!sc){sc=document.createElement('script');sc.id='gis';sc.src='https://accounts.google.com/gsi/client';sc.async=true;document.head.appendChild(sc)}
+  sc.addEventListener('load',cb);sc.addEventListener('error',()=>mailErr('Could not load Google. Check your internet and try again.'));
+}
+function drawGoogle(){
+  const box=$('gbtn');if(!AUTHCFG.gid){$('gwrap').style.display='none';return}
+  $('gwrap').style.display='block';$('gwrap').querySelector('.orline').style.display=AUTHCFG.email?'flex':'none';
+  loadGis(()=>{try{
+    google.accounts.id.initialize({client_id:AUTHCFG.gid,callback:onGoogle,ux_mode:'popup'});
+    box.textContent='';google.accounts.id.renderButton(box,{theme:'filled_black',size:'large',shape:'pill',text:'continue_with',width:260});
+  }catch(e){mailErr('Google login could not start.')}});
+}
+async function onGoogle(resp){
+  mailErr('');
+  try{
+    const r=await fetch('/api/auth/google',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({credential:resp.credential})});
+    let d={};try{d=await r.json()}catch(e){}
+    if(!r.ok||!d.token)throw new Error(d.error||'Google login failed. Try again.');
+    authTok=d.token;try{localStorage.setItem('evAuth',authTok)}catch(e){}
+    setProf({email:d.email,name:d.name,picture:d.picture,via:'google'});
+    $('mail').style.display='none';say('Signed in as '+d.email+'. You can download now.');checkAuth();
+  }catch(e){mailErr(e.message)}
+}
+function openMail(){
+  mailStep1();
+  if(!AUTHCFG.email){['mailin','mailgo'].forEach(i=>$(i).style.display='none');$('mailtext').textContent='Sign in with your Google account to continue.'}
+  $('mailtitle').textContent=AUTHCFG.gid?'Sign in':'Verify your email';
+  $('mail').style.display='flex';drawGoogle();
+  if(AUTHCFG.email)setTimeout(()=>$('mailin').focus(),150);
+}
+/* profile = who is signed in (kept in this browser only) */
+function getProf(){try{return JSON.parse(localStorage.getItem('evProf')||'null')||{}}catch(e){return {}}}
+function setProf(p){const o=getProf();const keep=(o.email&&o.email===p.email)?o:{};try{localStorage.setItem('evProf',JSON.stringify(Object.assign({since:Date.now()},keep,p)))}catch(e){}document.dispatchEvent(new Event('evprof'))}
+function evSignOut(){authTok='';try{localStorage.removeItem('evAuth');localStorage.removeItem('evProf')}catch(e){}try{window.google&&google.accounts&&google.accounts.id.disableAutoSelect()}catch(e){}document.dispatchEvent(new Event('evprof'));panelShow(false);if(AUTHCFG.req)openMail()}
+window.evProf={get:getProf,set:setProf,signOut:evSignOut,signIn:()=>{panelShow(false);openMail()},cfg:()=>AUTHCFG};
 function startResend(){clearInterval(resendI);resendT=45;const b=$('mailagain');b.disabled=true;const tick=()=>{if(resendT<=0){clearInterval(resendI);b.disabled=false;b.textContent='Send code again';return}b.textContent='Send again in '+resendT+'s';resendT--};tick();resendI=setInterval(tick,1000)}
 async function sendCode(em){
   mailErr('');$('mailgo').disabled=true;
@@ -769,6 +815,7 @@ $('mailgo').onclick=async()=>{
       let d={};try{d=await r.json()}catch(e){}
       if(!r.ok||!d.token)throw new Error(d.error||'Could not verify the code.');
       authTok=d.token;try{localStorage.setItem('evAuth',authTok)}catch(e){}
+      setProf({email:d.email||mailAddr,via:'email'});
       $('mail').style.display='none';say('Email verified. You can download now.');checkAuth();
     }catch(e){mailErr(e.message)}
     $('mailgo').disabled=false;
@@ -778,12 +825,14 @@ $('mailagain').onclick=()=>sendCode(mailAddr);
 $('mailback').onclick=mailStep1;
 $('mailin').addEventListener('keydown',e=>{if(e.key==='Enter')$('mailgo').click()});
 $('codein').addEventListener('keydown',e=>{if(e.key==='Enter')$('mailgo').click()});
-$('signout').onclick=()=>{authTok='';try{localStorage.removeItem('evAuth')}catch(e){}panelShow(false);openMail()};
+$('signout').onclick=evSignOut;
 async function checkAuth(){
   try{
     const r=await fetch('/api/auth/status',{headers:authH()});const d=await r.json();
+    AUTHCFG={email:d.email_login!==false,gid:d.google_client_id||'',req:!!d.required};
     if(d.required&&!d.ok){authTok='';try{localStorage.removeItem('evAuth')}catch(e){}openMail()}
     else $('mail').style.display='none';
+    if(d.ok&&d.email){const o=getProf();if(o.email!==d.email)setProf({email:d.email,via:o.via||'email'});else document.dispatchEvent(new Event('evprof'))}
     $('whoRow').style.display=(d.required&&d.ok)?'flex':'none';$('who').textContent=d.email||'';
   }catch(e){}
 }
@@ -880,26 +929,22 @@ function loadTick(sec){
   vid.controls=false;playerReset(false);
 })();
 
-/* ---------- opening screen: 10 s loading, then slide to open ---------- */
+/* ---------- opening screen: 10 s loading, then it opens by itself (no slide needed) ---------- */
 (function(){
   const sp=$('splash');if(!sp)return;
   let seen=false;try{seen=sessionStorage.getItem('splashDone')==='1'}catch(e){}
   if(seen){sp.remove();return}
   document.documentElement.classList.add('lock');
-  const T=10000,t0=performance.now(),fill=$('spfill'),pct=$('sppct'),tip=$('sptip'),slide=$('spslide'),h=$('sph');
+  const T=10000,t0=performance.now(),fill=$('spfill'),pct=$('sppct'),tip=$('sptip');
   const tips=['Starting the engine…','Checking your connection…','Loading the design…','Almost ready…'];
+  let opened=false;
+  function open(){if(opened)return;opened=true;try{sessionStorage.setItem('splashDone','1')}catch(e){}sp.classList.add('out');document.documentElement.classList.remove('lock');setTimeout(()=>sp.remove(),700)}
   (function step(now){
     const p=Math.min(1,(now-t0)/T);fill.style.transform='scaleX('+p+')';pct.textContent=Math.round(p*100)+'%';
     tip.textContent=p>=1?'Ready':tips[Math.min(3,Math.floor(p*4))];
-    if(p<1)requestAnimationFrame(step);else{slide.classList.add('on');slide.setAttribute('aria-hidden','false')}
+    if(p<1)requestAnimationFrame(step);else setTimeout(open,350);
   })(t0);
-  let drag=false,sx=0,x=0,max=0,opened=false;
-  function open(){if(opened)return;opened=true;try{sessionStorage.setItem('splashDone','1')}catch(e){}sp.classList.add('out');document.documentElement.classList.remove('lock');setTimeout(()=>sp.remove(),700)}
-  h.addEventListener('pointerdown',e=>{if(!slide.classList.contains('on'))return;drag=true;sx=e.clientX-x;max=slide.clientWidth-h.offsetWidth-10;h.style.transition='none';try{h.setPointerCapture(e.pointerId)}catch(_){}});
-  h.addEventListener('pointermove',e=>{if(!drag)return;x=Math.max(0,Math.min(max,e.clientX-sx));h.style.transform='translateX('+x+'px)';slide.style.setProperty('--f',(x+h.offsetWidth/2)+'px');slide.style.setProperty('--o',String(Math.max(0,1-x/(max*.6))))});
-  const end=()=>{if(!drag)return;drag=false;if(x>=max*.86){h.style.transform='translateX('+max+'px)';open()}else{x=0;h.style.transition='transform .3s cubic-bezier(.2,.8,.2,1)';h.style.transform='';slide.style.setProperty('--f','0px');slide.style.setProperty('--o','1')}};
-  h.addEventListener('pointerup',end);h.addEventListener('pointercancel',end);
-  h.addEventListener('keydown',e=>{if((e.key==='Enter'||e.key===' ')&&slide.classList.contains('on')){e.preventDefault();open()}});
+  setTimeout(open,T+1500);   // safety: never stay stuck if the tab was in the background
 })();
 
 /* light that follows your finger / mouse on the glass cards */
@@ -1008,5 +1053,6 @@ if(window.AndroidBridge&&AndroidBridge.login){
   }catch(e){}
 })();
 </script>
+<script src="/static/nexus.js" defer></script>
 </body>
 </html>

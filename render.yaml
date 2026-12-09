@@ -5,6 +5,8 @@ services:
     plan: free
     healthCheckPath: /health
     envVars:
+      - key: SECRET_KEY
+        generateValue: true
       - key: MAX_MB
         value: "2048"
       - key: MAX_MINUTES

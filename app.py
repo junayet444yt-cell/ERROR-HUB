@@ -94,9 +94,10 @@ def security_headers(r):
     r.headers["Referrer-Policy"] = "no-referrer"
     r.headers["X-Frame-Options"] = "DENY"
     r.headers["Content-Security-Policy"] = (
-        "default-src 'self'; script-src 'self' 'unsafe-inline'; "
-        "style-src 'self' 'unsafe-inline'; font-src 'self' data:; "
-        "img-src 'self' data: blob: https:; media-src 'self' blob:; connect-src 'self'; worker-src 'self'; manifest-src 'self'; frame-ancestors 'none'")
+        "default-src 'self'; script-src 'self' 'unsafe-inline' https://accounts.google.com/gsi/client; "
+        "style-src 'self' 'unsafe-inline' https://accounts.google.com/gsi/style; font-src 'self' data:; "
+        "img-src 'self' data: blob: https:; media-src 'self' blob:; connect-src 'self' https://accounts.google.com/gsi/; "
+        "frame-src https://accounts.google.com/gsi/; worker-src 'self'; manifest-src 'self'; frame-ancestors 'none'")
     return r
 
 
@@ -337,7 +338,16 @@ def _worker_conf():
 
 
 AUTH_URL, AUTH_KEY = _worker_conf()
-AUTH_ON = bool(AUTH_URL and AUTH_KEY) and os.environ.get("EMAIL_VERIFY", "1") != "0"   # no Worker set up = no e-mail gate
+EMAIL_ON = bool(AUTH_URL and AUTH_KEY) and os.environ.get("EMAIL_VERIFY", "1") != "0"   # e-mail code login (needs the Worker)
+GOOGLE_CLIENT_ID = (os.environ.get("GOOGLE_CLIENT_ID") or "121876961588-grelpccf8ekdcegd376j9manas9tg202.apps.googleusercontent.com").strip()                           # "Sign in with Google" (see README)
+GOOGLE_ON = bool(GOOGLE_CLIENT_ID) and os.environ.get("GOOGLE_LOGIN", "1") != "0"
+AUTH_ON = (EMAIL_ON or GOOGLE_ON)   # no Worker and no Google client = no login gate
+# Key that signs the tokens we issue ourselves after a Google login (set SECRET_KEY so logins survive a restart).
+LOCAL_KEY = os.environ.get("SECRET_KEY") or AUTH_KEY or secrets.token_hex(32)
+
+
+def _sign(key, email, exp):
+    return hmac.new(key.encode(), (str(email) + "|" + str(exp)).encode(), hashlib.sha256).hexdigest()
 
 
 def auth_email():
@@ -347,8 +357,10 @@ def auth_email():
         email, exp, sig = tok.rsplit("|", 2)
         if int(exp) < time.time() * 1000:
             return None
-        good = hmac.new(AUTH_KEY.encode(), (email + "|" + exp).encode(), hashlib.sha256).hexdigest()
-        return email if hmac.compare_digest(good, sig) else None
+        for key in {k for k in (AUTH_KEY, LOCAL_KEY) if k}:
+            if hmac.compare_digest(_sign(key, email, exp), sig):
+                return email
+        return None
     except Exception:
         return None
 
@@ -855,7 +867,7 @@ def on_error(e):
 @app.route("/api/status")
 def status():
     return jsonify(need=bool(PASSWORD), ok=bool(session.get("ok")) or not PASSWORD, contact=CONTACT,
-                   blocked=BLOCKED_NAMES, max_mb=MAX_MB, email_required=AUTH_ON, ffmpeg=bool(shutil.which("ffmpeg")),
+                   blocked=BLOCKED_NAMES, max_mb=MAX_MB, email_required=AUTH_ON, google=GOOGLE_ON, ffmpeg=bool(shutil.which("ffmpeg")),
                    js=bool(os.environ.get("QJS_PATH") or shutil.which("deno") or shutil.which("node")), stats=bool(TEL_URL))
 
 
@@ -911,12 +923,13 @@ def reply(vid, info, alts, host="", quality=""):
 
 @app.route("/api/auth/status")
 def auth_status():
-    return jsonify(required=AUTH_ON, ok=auth_ok(), email=auth_email() or "")
+    return jsonify(required=AUTH_ON, ok=auth_ok(), email=auth_email() or "",
+                   email_login=EMAIL_ON, google_client_id=GOOGLE_CLIENT_ID if GOOGLE_ON else "")
 
 
 @app.route("/api/auth/start", methods=["POST"])
 def auth_start():
-    if not AUTH_ON:
+    if not EMAIL_ON:
         return jsonify(error="E-mail verification is not turned on."), 400
     if not rate_ok("auth"):
         return jsonify(error="Too many requests. Please wait a few minutes."), 429
@@ -927,7 +940,7 @@ def auth_start():
 
 @app.route("/api/auth/verify", methods=["POST"])
 def auth_verify():
-    if not AUTH_ON:
+    if not EMAIL_ON:
         return jsonify(error="E-mail verification is not turned on."), 400
     if not rate_ok("auth"):
         return jsonify(error="Too many requests. Please wait a few minutes."), 429
@@ -936,11 +949,41 @@ def auth_verify():
     return jsonify(d), code
 
 
+@app.route("/api/auth/google", methods=["POST"])
+def auth_google():
+    """Check the Google ID token with Google, then give the page our own signed token (same format as the e-mail login)."""
+    if not GOOGLE_ON:
+        return jsonify(error="Google login is not turned on."), 400
+    if not rate_ok("auth"):
+        return jsonify(error="Too many requests. Please wait a few minutes."), 429
+    import urllib.request, urllib.parse, urllib.error
+    cred = str((request.get_json(silent=True) or {}).get("credential") or "")[:4096]
+    if not cred:
+        return jsonify(error="No Google credential received."), 400
+    try:
+        with urllib.request.urlopen("https://oauth2.googleapis.com/tokeninfo?" + urllib.parse.urlencode({"id_token": cred}), timeout=15) as r:
+            info = json.loads(r.read().decode() or "{}")
+    except urllib.error.HTTPError:
+        return jsonify(error="Google did not accept this login. Try again."), 401
+    except Exception:
+        return jsonify(error="Could not reach Google. Check your internet and try again."), 502
+    email = str(info.get("email") or "").lower()
+    ok = (info.get("aud") == GOOGLE_CLIENT_ID and str(info.get("email_verified")).lower() == "true"
+          and info.get("iss") in ("accounts.google.com", "https://accounts.google.com")
+          and int(info.get("exp") or 0) > time.time() and email and "|" not in email)
+    if not ok:
+        return jsonify(error="This Google login is not valid for this site."), 401
+    exp = int((time.time() + 30 * 24 * 3600) * 1000)
+    track("google_login", "google")
+    return jsonify(ok=True, token=email + "|" + str(exp) + "|" + _sign(LOCAL_KEY, email, exp), email=email,
+                   name=str(info.get("name") or "")[:80], picture=str(info.get("picture") or "")[:300])
+
+
 @app.route("/api/alt", methods=["POST"])
 @need_auth
 def alt():
     if not auth_ok():
-        return jsonify(error="Please verify your email first.", auth_required=True), 403
+        return jsonify(error="Please sign in first.", auth_required=True), 403
     body = request.get_json(silent=True) or {}
     item = files.get(str(body.get("id") or ""))
     try:
@@ -1066,7 +1109,7 @@ def fix_reddit_url(url):
 @need_auth
 def fetch():
     if not auth_ok():
-        return jsonify(error="Please verify your email first.", auth_required=True), 403
+        return jsonify(error="Please sign in first.", auth_required=True), 403
     body = request.get_json(silent=True) or {}
     _ctx.adult_ok = bool(body.get("adult_ok"))
     url = str(body.get("url") or "").strip()
@@ -1255,6 +1298,152 @@ def media(vid):
     if request.args.get("dl") == "1":
         r.headers["Content-Disposition"] = download_header(item["title"], ext)
     return r
+
+
+# ---------- NEXUS tools: media intel, live telemetry, clip / mp3 / gif / mute (work on a video already on the server) ----------
+START_TS = time.time()
+
+
+def _run_ff(cmd, timeout=240):
+    return subprocess.run(cmd, capture_output=True, text=True, timeout=timeout,
+                          creationflags=0x08000000 if os.name == "nt" else 0)
+
+
+def _item_or_404(vid):
+    item = files.get(vid)
+    if not item or not os.path.exists(item["path"]):
+        return None
+    item["ts"] = time.time()
+    return item
+
+
+@app.route("/api/sys")
+@need_auth
+def sys_info():
+    """Small live telemetry for the HUD card (no private data)."""
+    ver = ""
+    try:
+        ver = ytdlp().version.__version__
+    except Exception:
+        pass
+    with lock:
+        n = len(files)
+    return jsonify(uptime=int(time.time() - START_TS), files=n, cache_mb=round(cache_size_mb(), 1), cache_max=MAX_CACHE_MB,
+                   keep_min=TTL // 60, jobs=MAX_JOBS, ffmpeg=bool(shutil.which("ffmpeg")), engine=ver, max_mb=MAX_MB)
+
+
+@app.route("/api/probe/<vid>")
+@need_auth
+def probe_media(vid):
+    item = _item_or_404(vid)
+    if not item:
+        return jsonify(error="File expired. Paste the link again."), 404
+    exe = shutil.which("ffprobe")
+    if not exe:
+        return jsonify(error="ffprobe is not available on this machine."), 501
+    try:
+        j = json.loads(_run_ff([exe, "-v", "error", "-show_format", "-show_streams", "-of", "json", item["path"]], 25).stdout or "{}")
+    except Exception:
+        return jsonify(error="Could not read the file details."), 500
+    st = j.get("streams", [])
+    v = next((x for x in st if x.get("codec_type") == "video"), None)
+    a = next((x for x in st if x.get("codec_type") == "audio"), None)
+
+    def fps(x):
+        try:
+            n, d = str(x.get("avg_frame_rate", "0/1")).split("/")
+            return round(float(n) / float(d), 2) if float(d) else None
+        except Exception:
+            return None
+
+    def num(x):
+        try:
+            return int(float(x))
+        except Exception:
+            return None
+    f = j.get("format", {})
+    out = dict(container=str(f.get("format_name", "")).split(",")[0], size=os.path.getsize(item["path"]),
+               duration=float(f.get("duration") or 0) or None, bitrate=num(f.get("bit_rate")), video=None, audio=None)
+    if v:
+        out["video"] = dict(codec=v.get("codec_name"), profile=v.get("profile"), width=v.get("width"), height=v.get("height"),
+                            fps=fps(v), bitrate=num(v.get("bit_rate")), pix=v.get("pix_fmt"))
+    if a:
+        out["audio"] = dict(codec=a.get("codec_name"), channels=a.get("channels"), rate=num(a.get("sample_rate")), bitrate=num(a.get("bit_rate")))
+    return jsonify(out)
+
+
+@app.route("/api/tool", methods=["POST"])
+@need_auth
+def media_tool():
+    if not auth_ok():
+        return jsonify(error="Please sign in first.", auth_required=True), 403
+    b = request.get_json(silent=True) or {}
+    op = str(b.get("op") or "")
+    if op not in ("clip", "mp3", "gif", "mute"):
+        return jsonify(error="Unknown tool."), 400
+    item = _item_or_404(str(b.get("id") or ""))
+    if not item:
+        return jsonify(error="File expired. Paste the link again."), 404
+    exe = shutil.which("ffmpeg")
+    if not exe:
+        return jsonify(error="ffmpeg is not available on this machine, so this tool cannot run here."), 501
+    if not rate_ok("tool"):
+        return jsonify(error="Too many tool requests. Please wait a few minutes and try again."), 429
+    src = item["path"]
+    dur = probe_duration(src) or 0
+
+    def fl(k, d):
+        try:
+            return float(b.get(k))
+        except (TypeError, ValueError):
+            return d
+    start = max(0.0, fl("start", 0.0))
+    end = fl("end", dur or start + 30)
+    if dur:
+        start, end = min(start, dur), min(end, dur)
+    length = end - start
+    if op in ("clip", "gif") and length < 0.5:
+        return jsonify(error="The end time must be after the start time."), 400
+    if op == "gif":
+        length = min(length, 15.0)
+    if op == "clip":
+        length = min(length, 1800.0)
+    if cache_size_mb() > MAX_CACHE_MB:
+        return jsonify(error="Server storage is full right now. Try again in a few minutes."), 503
+    if not slots.acquire(blocking=False):
+        return jsonify(error="Server is busy with other jobs. Try again in a minute."), 503
+    new = uuid.uuid4().hex[:12]
+    try:
+        win = ["-ss", "%.3f" % start, "-i", src, "-t", "%.3f" % length] if (op in ("clip", "gif") or (op == "mp3" and b.get("end") is not None)) else ["-i", src]
+        base = [exe, "-y", "-v", "error", "-nostdin"]
+        if op == "clip":
+            ext, args = "mp4", ["-c:v", "libx264", "-preset", "veryfast", "-crf", "22", "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "160k", "-movflags", "+faststart"]
+        elif op == "mp3":
+            ext, args = "mp3", ["-vn", "-c:a", "libmp3lame", "-q:a", "2"]
+        elif op == "gif":
+            ext, args = "gif", ["-an", "-vf", "fps=12,scale=480:-2:flags=lanczos,split[s0][s1];[s0]palettegen=max_colors=128[p];[s1][p]paletteuse=dither=bayer:bayer_scale=4", "-loop", "0"]
+        else:  # mute
+            ext, args = "mp4", ["-an", "-c:v", "copy", "-movflags", "+faststart"]
+        out = os.path.join(CACHE, new + "." + ext)
+        r = _run_ff(base + win + args + [out], 600)
+        if r.returncode != 0 or not os.path.exists(out) or os.path.getsize(out) == 0:
+            drop(new)
+            return jsonify(error="The tool failed: " + (r.stderr or "unknown error").strip().splitlines()[-1][:160] if (r.stderr or "").strip() else "The tool failed."), 500
+        if os.path.getsize(out) > MAX_MB * 1048576:
+            drop(new)
+            return jsonify(error="The result is larger than the %d MB limit." % MAX_MB), 400
+        label = {"clip": "Clip", "mp3": "Audio", "gif": "GIF", "mute": "Muted"}[op]
+        title = clean_title("%s - %s" % (label, item["title"]))
+        with lock:
+            files[new] = {"path": out, "title": title, "ts": time.time(), "alts": [], "host": item.get("host", "")}
+        track("tool_" + op, item.get("host", ""))
+        return jsonify(id=new, url="/media/" + new, title=title, size=os.path.getsize(out), ext=ext, audio=(ext == "mp3"),
+                       duration=(length if op != "mute" else dur), height=None, asked="", thumbnail=None, others=[])
+    except subprocess.TimeoutExpired:
+        drop(new)
+        return jsonify(error="The tool took too long and was stopped."), 504
+    finally:
+        slots.release()
 
 
 def serve(host, port):
