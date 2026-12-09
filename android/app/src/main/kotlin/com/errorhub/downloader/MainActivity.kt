@@ -12,6 +12,7 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
+import android.os.Build
 import android.os.Environment
 import android.provider.MediaStore
 import android.webkit.JavascriptInterface
@@ -175,6 +176,11 @@ class MainActivity : Activity() {
 
         @JavascriptInterface
         fun account(): String = prefs.getString("account", "") ?: ""
+
+        @JavascriptInterface
+        fun deviceInfo(): String = try {
+            Build.MANUFACTURER.replaceFirstChar { it.uppercase() } + " " + Build.MODEL + " · Android " + Build.VERSION.RELEASE
+        } catch (e: Exception) { "Android device" }
 
         @JavascriptInterface
         fun switchAccount() {

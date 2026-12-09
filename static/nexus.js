@@ -386,7 +386,7 @@ async function fetchOne(it){
     catch(e){it.s='bad';it.err='No connection';return}
     if(r.status===401){g('lock').style.display='grid';it.s='bad';it.err='Password needed';B.stop=true;return}
     if(d.auth_required){openMail();it.s='q';B.stop=true;return}
-    if(d.adult_required){it.s='bad';it.err='Needs the 18+ check: use the SINGLE page for this link';return}
+    if(d.adult_required){it.s='bad';it.err='Sign in to download 18+ video, then use SINGLE mode to confirm your age.';return}
     if(r.status===429||(r.status===503&&/busy|storage/i.test(d.error||''))){
       const w=r.status===429?45:20;for(let s=w;s>0&&!B.stop;s--){it.note='Waiting '+s+'s (server limit)…';renderBatch();await sleep(1000)}it.note='';continue}
     if(!r.ok){it.s='bad';it.err=d.error||'Failed';return}
@@ -435,11 +435,11 @@ async function hudTick(first){
   const c=navigator.connection||{};g('hN').textContent=navigator.onLine?(c.effectiveType||'ONLINE').toUpperCase():'OFFLINE';
   g('hNs').textContent=(c.downlink?c.downlink+' Mbps':'')+(c.saveData?' · data saver':'');
   g('hS').textContent=stats.n;g('hB').textContent=bytes(stats.b);g('hBs').textContent=stats.t>1?'avg '+((stats.b/stats.t)/1048576).toFixed(1)+' MB/s':'';
-  const cores=navigator.hardwareConcurrency||'?',mem=navigator.deviceMemory;g('hD').textContent=cores+' CORES';g('hDs').textContent=(mem?mem+' GB RAM · ':'')+screen.width+'×'+screen.height;
+  const cores=navigator.hardwareConcurrency||'?',mem=navigator.deviceMemory;let platform=(navigator.userAgentData&&navigator.userAgentData.platform)||navigator.platform||'Device';let model='';try{if(window.AndroidBridge&&AndroidBridge.deviceInfo)model=AndroidBridge.deviceInfo()}catch(e){}g('hD').textContent=model||platform;g('hDs').textContent=cores+' cores · '+(mem?mem+' GB RAM · ':'')+screen.width+'×'+screen.height;
   if(navigator.getBattery)try{const b=await navigator.getBattery();g('hDs').textContent+=' · '+Math.round(b.level*100)+'%'+(b.charging?' ⚡':'')}catch(e){}
   try{const r=await fetch('/api/sys',{headers:authH(),cache:'no-store'});if(r.ok){const j=await r.json();
     const u=j.uptime;g('hU').textContent=u>=3600?Math.floor(u/3600)+'h '+Math.floor(u%3600/60)+'m':Math.floor(u/60)+'m '+(u%60)+'s';g('hUs').textContent='keeps videos '+j.keep_min+' min';
-    g('hF').textContent=j.files;g('hFs').textContent=j.jobs+' parallel jobs';g('hC').textContent=j.cache_mb+' / '+j.cache_max+' MB';g('hCm').style.width=Math.min(100,j.cache_mb/j.cache_max*100)+'%';
+    g('hF').textContent=j.files;g('hFs').textContent=j.jobs+' parallel jobs';g('hC').textContent=j.cache_max?j.cache_mb+' / '+j.cache_max+' MB':j.cache_mb+' MB · UNLIMITED';g('hCm').style.width=j.cache_max?Math.min(100,j.cache_mb/j.cache_max*100)+'%':'0%';
     g('hE').textContent=j.engine||'READY';g('hEs').textContent='ffmpeg '+(j.ffmpeg?'ON':'OFF')}}catch(e){}
   clearTimeout(hudT);hudT=setTimeout(hudTick,4000);
 }

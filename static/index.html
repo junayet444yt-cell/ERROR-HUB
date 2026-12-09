@@ -638,8 +638,8 @@ html.lock,html.lock body{overflow:hidden;height:100%}
 </div></div>
 <div id="age" class="agegate" role="dialog" aria-modal="true" aria-labelledby="agetitle" style="display:none"><div class="agebox">
   <div class="ageicon">18+</div>
-  <h3 id="agetitle">Adult content warning</h3>
-  <p>This link looks like adult (18+) content.<br><b>Are you 18 years or older?</b></p>
+  <h3 id="agetitle">Sign in to download 18+ video</h3>
+  <p>This link may contain adult (18+) material.<br><b>Confirm that you are 18 years or older.</b></p>
   <div class="agebtns"><button id="ageyes" class="go" type="button">Yes, I am 18+</button><button id="ageno" class="ghost" type="button">No</button></div>
   <p class="agesmall">Continue only if you are 18 or older and it is legal where you live.</p>
 </div></div>
@@ -840,12 +840,13 @@ async function checkAuth(){
     const r=await fetch('/api/auth/status',{headers:authH()});const d=await r.json();
     AUTHCFG={email:d.email_login!==false,gid:d.google_client_id||'',req:!!d.required};
     if(d.required&&!d.ok){authTok='';try{localStorage.removeItem('evAuth')}catch(e){}openMail()}
+    else if(!d.ok&&d.google_client_id){openMail()}
     else $('mail').style.display='none';
     if(d.ok&&d.email){const o=getProf();if(o.email!==d.email)setProf({email:d.email,via:o.via||'email'});else document.dispatchEvent(new Event('evprof'))}
     $('whoRow').style.display=(d.required&&d.ok)?'flex':'none';$('who').textContent=d.email||'';
   }catch(e){}
 }
-function askAdult(){return new Promise(res=>{const m=$('age');m.style.display='flex';const done=v=>{m.style.display='none';res(v)};$('ageyes').onclick=()=>done(true);$('ageno').onclick=()=>done(false)})}
+function askAdult(){return new Promise(res=>{const m=$('age');m.style.display='flex';const done=v=>{m.style.display='none';res(v)};$('ageyes').textContent='I am 18+ · CONTINUE';$('ageno').textContent='CANCEL';$('ageyes').onclick=()=>done(true);$('ageno').onclick=()=>done(false)})}
 async function run(){
   const u=cleanUrl(url.value); if(!u){say('Paste a link first',true);return}
   if(u!==url.value)setUrl(u);
@@ -879,7 +880,7 @@ async function login(){
   if(r.ok){$('lock').style.display='none'}else{$('lerr').textContent='Wrong password'}
 }
 $('lgo').onclick=login; $('pw').addEventListener('keydown',e=>{if(e.key==='Enter')login()});
-checkAuth();
+window.addEventListener('load',()=>setTimeout(checkAuth,250),{once:true});
 fetch('/api/status').then(r=>r.json()).then(s=>{
   if(s.need&&!s.ok)$('lock').style.display='grid';
   if(s.stats)$('statsnote').style.display='';

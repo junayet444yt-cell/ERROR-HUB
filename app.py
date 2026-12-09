@@ -35,10 +35,10 @@ def get_cffi():
 
 # ---------- settings (all can be changed with Environment Variables on Render) ----------
 PASSWORD = os.environ.get("ACCESS_PASSWORD", "")            # empty = public, set = private
-MAX_MB = int(os.environ.get("MAX_MB", "2048"))                # biggest single video
+MAX_MB = int(os.environ.get("MAX_MB", "0"))                   # 0 = no app-imposed single-file cap
 MAX_MINUTES = int(os.environ.get("MAX_MINUTES", "300"))       # longest video
 TTL = int(os.environ.get("KEEP_MINUTES", "20")) * 60         # how long files stay on the server
-MAX_CACHE_MB = int(os.environ.get("MAX_CACHE_MB", "4500"))   # total disk used by saved videos
+MAX_CACHE_MB = int(os.environ.get("MAX_CACHE_MB", "0"))   # 0 = no application cache cap (physical disk still applies)
 MAX_JOBS = int(os.environ.get("MAX_JOBS", "2"))              # downloads running at the same time
 RATE_MAX = int(os.environ.get("RATE_MAX", "8"))              # requests per person...
 RATE_WINDOW = int(os.environ.get("RATE_WINDOW_MIN", "10")) * 60  # ...per this many minutes
@@ -93,6 +93,8 @@ def security_headers(r):
         r.headers["Cache-Control"] = "no-cache"
     r.headers["Referrer-Policy"] = "no-referrer"
     r.headers["X-Frame-Options"] = "DENY"
+    # Google Identity Services popup flow needs opener access on desktop browsers.
+    r.headers["Cross-Origin-Opener-Policy"] = "same-origin-allow-popups"
     r.headers["Content-Security-Policy"] = (
         "default-src 'self'; script-src 'self' 'unsafe-inline' https://accounts.google.com/gsi/client; "
         "style-src 'self' 'unsafe-inline' https://accounts.google.com/gsi/style; font-src 'self' data:; "
@@ -138,7 +140,7 @@ _ctx = threading.local()
 
 def adult_allowed():
     """True when the person has confirmed in the pop-up that they are 18 or older (sent as adult_ok)."""
-    return bool(getattr(_ctx, "adult_ok", False))
+    return bool(getattr(_ctx, "adult_ok", False)) and bool(auth_email())
 ADULT_DOMAINS = (
     "pornhub.com", "xvideos.com", "xnxx.com", "xhamster.com", "redtube.com", "youporn.com", "spankbang.com", "eporner.com",
     "tube8.com", "tnaflix.com", "beeg.com", "motherless.com", "thisvid.com", "hqporner.com", "porn.com", "sex.com", "pornone.com",
@@ -261,7 +263,7 @@ def cleanup():
                     os.remove(f)
             except OSError:
                 pass
-        while cache_size_mb() > MAX_CACHE_MB and files:        # disk full: remove the oldest first
+        while MAX_CACHE_MB > 0 and cache_size_mb() > MAX_CACHE_MB and files:        # disk full: remove the oldest first
             drop(min(files, key=lambda k: files[k]["ts"]))
 
 
@@ -342,7 +344,7 @@ EMAIL_ON = bool(AUTH_URL and AUTH_KEY) and os.environ.get("EMAIL_VERIFY", "1") !
 GOOGLE_CLIENT_ID = (os.environ.get("GOOGLE_CLIENT_ID") or "121876961588-grelpccf8ekdcegd376j9manas9tg202.apps.googleusercontent.com").strip()                           # "Sign in with Google" (see README)
 GOOGLE_ANDROID_ID = os.environ.get("GOOGLE_ANDROID_CLIENT_ID") or "121876961588-2kvudm77p7ra164nmi69ov1ik829t78f.apps.googleusercontent.com"   # Android client of the same project
 GOOGLE_ON = bool(GOOGLE_CLIENT_ID) and os.environ.get("GOOGLE_LOGIN", "1") != "0"
-AUTH_ON = EMAIL_ON   # the login gate needs the e-mail Worker; Google login is an optional extra (profile) and never locks anybody out
+AUTH_ON = EMAIL_ON  # ordinary downloads remain available as guest; adult downloads require a verified Google/e-mail account
 # Key that signs the tokens we issue ourselves after a Google login (set SECRET_KEY so logins survive a restart).
 LOCAL_KEY = os.environ.get("SECRET_KEY") or AUTH_KEY or secrets.token_hex(32)
 
@@ -363,7 +365,7 @@ def auth_email():
                 return email
         return None
     except Exception:
-        return None
+        return (session.get("user_email") or "").lower() or None
 
 
 def auth_ok():
@@ -698,14 +700,11 @@ def build_format(q, has_ffmpeg):
     if q == "audio":
         return "ba[ext=m4a]/ba/b"
     h = "" if q == "best" else "[height<=%s]" % q
-    if not has_ffmpeg:  # no ffmpeg (Android): only ready-made single files
+    if not has_ffmpeg:  # without ffmpeg only a combined stream can be saved; this can limit YouTube to 720p
         return "b%s[ext=mp4]/b%s/b[ext=mp4]/b" % (h, h)
-    if q == "best":     # true best (4K needs VP9/AV1, so do not force mp4 here)
-        return "bv*+ba/b"
-    if int(q) > 1080:   # 1440p / 4K only exist as VP9/AV1 (not mp4)
-        return "bv*[height<=%s]+ba/b[height<=%s]/bv*+ba/b" % (q, q)
-    return ("bv*%(h)s[ext=mp4]+ba[ext=m4a]/b%(h)s[ext=mp4]/bv*%(h)s+ba/b%(h)s/"
-            "bv*[ext=mp4]+ba[ext=m4a]/b[ext=mp4]/bv*+ba/b") % {"h": h}
+    # Prefer the best video-only stream at the requested height plus best audio, then
+    # fall back to a combined stream. Do not prefer progressive MP4: it often caps at 720p.
+    return "bv*%(h)s+ba/b%(h)s/bv*+ba/b" % {"h": h}
 
 
 def _ydl(url, vid, headers=None, yt_clients=None, quality="1080", fmt=None):
@@ -729,9 +728,10 @@ def _ydl(url, vid, headers=None, yt_clients=None, quality="1080", fmt=None):
         "socket_timeout": 30,
         "retries": 3,
         "concurrent_fragment_downloads": 16,
-        "max_filesize": MAX_MB * 1024 * 1024,
         "http_headers": {"User-Agent": UA, **(headers or {})},
     }
+    if MAX_MB > 0:
+        opts["max_filesize"] = MAX_MB * 1024 * 1024
     if get_cffi():  # look like a real Chrome browser so Cloudflare lets us in
         try:
             from yt_dlp.networking.impersonate import ImpersonateTarget
@@ -868,7 +868,7 @@ def on_error(e):
 @app.route("/api/status")
 def status():
     return jsonify(need=bool(PASSWORD), ok=bool(session.get("ok")) or not PASSWORD, contact=CONTACT,
-                   blocked=BLOCKED_NAMES, max_mb=MAX_MB, email_required=AUTH_ON, google=GOOGLE_ON, ffmpeg=bool(shutil.which("ffmpeg")),
+                   blocked=BLOCKED_NAMES, max_mb=MAX_MB or None, email_required=AUTH_ON, google=GOOGLE_ON, ffmpeg=bool(shutil.which("ffmpeg")),
                    js=bool(os.environ.get("QJS_PATH") or shutil.which("deno") or shutil.which("node")), stats=bool(TEL_URL))
 
 
@@ -903,7 +903,7 @@ def reply(vid, info, alts, host="", quality=""):
     found = [f for f in glob.glob(os.path.join(CACHE, vid + ".*")) if not f.endswith((".part", ".ytdl"))]
     if not found:
         drop(vid)
-        return jsonify(error="Video file not found (it may be too large - limit %d MB)." % MAX_MB), 400
+        return jsonify(error="Video file not found (the source may be unavailable or the server ran out of disk space)."), 400
     path = max(found, key=os.path.getsize)
     title = best_title(info)
     mine = info.get("duration") or probe_duration(path)
@@ -913,7 +913,8 @@ def reply(vid, info, alts, host="", quality=""):
             continue
         others.append({"n": i, "dur": d})
     with lock:
-        files[vid] = {"path": path, "title": title, "ts": time.time(), "alts": alts[:6], "host": host}
+        files[vid] = {"path": path, "title": title, "ts": time.time(), "alts": alts[:6], "host": host,
+                      "adult": bool(adult_reason(info) or adult_url(info.get("webpage_url") or ""))}
     track("fetch_ok", host)
     ext = os.path.splitext(path)[1].lstrip(".").lower()
     is_audio = ext in ("mp3", "m4a", "opus", "ogg", "wav")
@@ -926,6 +927,12 @@ def reply(vid, info, alts, host="", quality=""):
 def auth_status():
     return jsonify(required=AUTH_ON, ok=auth_ok(), email=auth_email() or "",
                    email_login=EMAIL_ON, google_client_id=GOOGLE_CLIENT_ID if GOOGLE_ON else "")
+
+
+@app.route("/api/auth/logout", methods=["POST"])
+def auth_logout():
+    session.pop("user_email", None)
+    return jsonify(ok=True)
 
 
 @app.route("/api/auth/start", methods=["POST"])
@@ -947,6 +954,9 @@ def auth_verify():
         return jsonify(error="Too many requests. Please wait a few minutes."), 429
     body = request.get_json(silent=True) or {}
     code, d = _worker_post("/auth/verify", {"email": str(body.get("email") or "")[:254], "code": str(body.get("code") or "")[:12]})
+    if code == 200 and d.get("token"):
+        session.permanent = True
+        session["user_email"] = str(d.get("email") or body.get("email") or "").lower()
     return jsonify(d), code
 
 
@@ -975,6 +985,8 @@ def auth_google():
     if not ok:
         return jsonify(error="This Google login is not valid for this site."), 401
     exp = int((time.time() + 30 * 24 * 3600) * 1000)
+    session.permanent = True
+    session["user_email"] = email
     track("google_login", "google")
     return jsonify(ok=True, token=email + "|" + str(exp) + "|" + _sign(LOCAL_KEY, email, exp), email=email,
                    name=str(info.get("name") or "")[:80], picture=str(info.get("picture") or "")[:300])
@@ -993,8 +1005,8 @@ def alt():
         return jsonify(error="That choice expired. Paste the link again."), 400
     if not rate_ok("fetch"):
         return jsonify(error="Too many requests. Please wait a few minutes and try again."), 429
-    if cache_size_mb() > MAX_CACHE_MB:
-        return jsonify(error="Server storage is full right now. Try again in a few minutes."), 503
+    if MAX_CACHE_MB > 0 and cache_size_mb() >= MAX_CACHE_MB:
+        return jsonify(error="Server storage limit reached. Remove old files or increase MAX_CACHE_MB."), 503
     if not slots.acquire(blocking=False):
         return jsonify(error="Server is busy with other downloads. Try again in a minute."), 503
     try:
@@ -1109,8 +1121,6 @@ def fix_reddit_url(url):
 @app.route("/api/extract", methods=["POST"])
 @need_auth
 def fetch():
-    if not auth_ok():
-        return jsonify(error="Please sign in first.", auth_required=True), 403
     body = request.get_json(silent=True) or {}
     _ctx.adult_ok = bool(body.get("adult_ok"))
     url = str(body.get("url") or "").strip()
@@ -1127,6 +1137,8 @@ def fetch():
         return jsonify(error="Invalid link. Paste the full link starting with http:// or https://"), 400
     if BLOCKED and is_blocked(url):
         return jsonify(error=BLOCK_MSG), 403
+    if adult_url(url) and not auth_email():
+        return jsonify(error="Sign in to download 18+ video.", auth_required=True), 403
     if adult_url(url) and not adult_allowed():
         return jsonify(error=ADULT_MSG, adult_required=True), 403
     if not rate_ok("fetch"):
@@ -1142,6 +1154,8 @@ def fetch():
             url, fb_direct = facebook_preview(url)
     if (BLOCKED and is_blocked(url)) or False:   # a short link may have turned into a blocked site
         return jsonify(error=BLOCK_MSG), 403
+    if adult_url(url) and not auth_email():
+        return jsonify(error="Sign in to download 18+ video.", auth_required=True), 403
     if adult_url(url) and not adult_allowed():
         return jsonify(error=ADULT_MSG, adult_required=True), 403
     quality = pick_quality(body.get("quality"))
@@ -1150,8 +1164,8 @@ def fetch():
         ref_in = ""
 
     cleanup()
-    if cache_size_mb() > MAX_CACHE_MB:
-        return jsonify(error="Server storage is full right now. Try again in a few minutes."), 503
+    if MAX_CACHE_MB > 0 and cache_size_mb() >= MAX_CACHE_MB:
+        return jsonify(error="Server storage limit reached. Remove old files or increase MAX_CACHE_MB."), 503
     if not slots.acquire(blocking=False):
         return jsonify(error="Server is busy with other downloads. Try again in a minute."), 503
     try:
@@ -1261,6 +1275,8 @@ def fetch():
     except AdultBlocked as ab:
         drop(vid)
         track("fetch_fail", site_of(url), "adult_asked")
+        if not auth_email():
+            return jsonify(error="Sign in to download 18+ video.", auth_required=True), 403
         return jsonify(error=ADULT_MSG, adult_required=True), 403
     finally:
         slots.release()
@@ -1287,9 +1303,13 @@ def download_header(title, ext):
 @app.route("/media/<vid>")
 @need_auth
 def media(vid):
+    if not auth_ok():
+        return "Please sign in first.", 403
     item = files.get(vid)
     if not item or not os.path.exists(item["path"]):
         return "File expired. Paste the link again.", 404
+    if item.get("adult") and not auth_email():
+        return "Sign in to download 18+ video.", 403
     item["ts"] = time.time()  # still in use: keep it
     rng = request.headers.get("Range", "")
     if request.args.get("dl") == "1" and (not rng or rng.startswith("bytes=0-")):
@@ -1329,8 +1349,8 @@ def sys_info():
         pass
     with lock:
         n = len(files)
-    return jsonify(uptime=int(time.time() - START_TS), files=n, cache_mb=round(cache_size_mb(), 1), cache_max=MAX_CACHE_MB,
-                   keep_min=TTL // 60, jobs=MAX_JOBS, ffmpeg=bool(shutil.which("ffmpeg")), engine=ver, max_mb=MAX_MB)
+    return jsonify(uptime=int(time.time() - START_TS), files=n, cache_mb=round(cache_size_mb(), 1), cache_max=MAX_CACHE_MB or None,
+                   keep_min=TTL // 60, jobs=MAX_JOBS, ffmpeg=bool(shutil.which("ffmpeg")), engine=ver, max_mb=MAX_MB or None)
 
 
 @app.route("/api/probe/<vid>")
@@ -1409,8 +1429,8 @@ def media_tool():
         length = min(length, 15.0)
     if op == "clip":
         length = min(length, 1800.0)
-    if cache_size_mb() > MAX_CACHE_MB:
-        return jsonify(error="Server storage is full right now. Try again in a few minutes."), 503
+    if MAX_CACHE_MB > 0 and cache_size_mb() >= MAX_CACHE_MB:
+        return jsonify(error="Server storage limit reached. Remove old files or increase MAX_CACHE_MB."), 503
     if not slots.acquire(blocking=False):
         return jsonify(error="Server is busy with other jobs. Try again in a minute."), 503
     new = uuid.uuid4().hex[:12]

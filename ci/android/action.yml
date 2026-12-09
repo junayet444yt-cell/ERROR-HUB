@@ -57,7 +57,7 @@ runs:
         printf '%s\n' "$ALLOWED" | tr ',; ' '\n\n\n' | sed '/^$/d' > android/app/src/main/assets/allowed.txt
         echo "allowed accounts:"; cat android/app/src/main/assets/allowed.txt || true
 
-    - name: Download ffmpeg for the phone (arm64, optional)
+    - name: Download ffmpeg for the phone (required for full-resolution video + audio merge)
       shell: bash
       run: |
         mkdir -p android/app/src/main/jniLibs/arm64-v8a
@@ -66,9 +66,9 @@ runs:
           && gunzip -f ffmpeg-arm64.gz && cp ffmpeg-arm64 "$OUT" ) \
         || ( curl -fL --retry 4 --retry-delay 5 -o ff.tar.xz https://johnvansickle.com/ffmpeg/releases/ffmpeg-release-arm64-static.tar.xz \
           && tar -xJf ff.tar.xz && cp ffmpeg-*-arm64-static/ffmpeg "$OUT" ) \
-        || echo "ffmpeg for the phone could NOT be downloaded"
-        if [ -f "$OUT" ]; then chmod 755 "$OUT"; ls -la "$OUT"; file "$OUT" || true; else echo "::warning::no ffmpeg in the apk"; fi
-        exit 0
+        || { echo "ERROR: ffmpeg for the phone could NOT be downloaded; refusing to build an APK that silently loses 1080p quality."; exit 1; }
+        test -s "$OUT" || { echo "ERROR: ffmpeg binary is missing"; exit 1; }
+        chmod 755 "$OUT"; ls -la "$OUT"; file "$OUT" || true
 
     - name: Download QuickJS for the phone (small JavaScript engine that YouTube needs, optional)
       shell: bash

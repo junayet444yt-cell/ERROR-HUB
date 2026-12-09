@@ -35,7 +35,7 @@ runs:
         python -m pip install --upgrade pip
         python -m pip install -r requirements.txt pyinstaller
 
-    - name: Download ffmpeg and deno (optional, bundled into the exe)
+    - name: Download ffmpeg (required) and deno (optional, bundled into the exe)
       shell: pwsh
       run: |
         $ProgressPreference = "SilentlyContinue"
@@ -49,7 +49,8 @@ runs:
             Copy-Item "ff\*\bin\ffmpeg.exe" desktop\
             Copy-Item "ff\*\bin\ffprobe.exe" desktop\
           }
-        } catch { Write-Host "ffmpeg skipped: $_" }
+        } catch { Write-Error "Required ffmpeg download failed: $_"; exit 1 }
+        if (-not (Test-Path "desktop\ffmpeg.exe")) { throw "Required desktop\ffmpeg.exe is missing; refusing to build with reduced video quality." }
         try {
           if (Get-Retry "https://github.com/denoland/deno/releases/latest/download/deno-x86_64-pc-windows-msvc.zip" "deno.zip") {
             Expand-Archive deno.zip -DestinationPath denoout

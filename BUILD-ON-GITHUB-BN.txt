@@ -1,0 +1,54 @@
+ERROR HUB — STANDALONE ANDROID APK + WINDOWS EXE
+=================================================
+
+এটি Render/ওয়েবসাইটে হোস্ট করার নির্দেশনা নয়। এই রিপোজিটরির GitHub Actions
+workflow Android APK এবং Windows EXE তৈরি করবে। অ্যাপ দুটি নিজ নিজ ডিভাইসে
+ইনস্টল/চালানো হবে।
+
+GITHUB-এ আপলোড
+--------------
+1. GitHub-এ একটি repository তৈরি করুন (সম্ভব হলে Private রাখুন)।
+2. এই ZIP extract করুন।
+3. ZIP-এর ভেতরের সব ফাইল ও ফোল্ডার সরাসরি repository-র root-এ upload করুন।
+   বিশেষভাবে .github, ci, android, desktop, static, app.py ফোল্ডার/ফাইল রাখতে হবে।
+   video-downloader নামে অতিরিক্ত parent folder-এর ভেতরে রাখবেন না।
+4. Commit changes করুন।
+
+দুইটি বিল্ড শুরু
+---------------
+1. Repository > Actions খুলুন।
+2. "Build apps (Windows EXE + Android APK)" workflow নির্বাচন করুন।
+3. "Run workflow" চাপুন।
+4. Tag হিসেবে নতুন নাম দিন, যেমন v1.0.0 (আগে ব্যবহার না করা tag)।
+5. Run workflow চাপুন।
+
+ডাউনলোড
+--------
+Workflow সফল হলে GitHub > Releases-এ যান। একই release-এ:
+- ERROR-HUB-DOWNLODER.apk — Android ফোনে ইনস্টল করার ফাইল
+- ERROR-HUB-DOWNLODER.exe — Windows PC-তে চালানোর ফাইল
+- Windows installer/portable ZIP অতিরিক্তভাবে তৈরি হলে সেগুলিও থাকবে।
+
+Build সফল হওয়ার আগে APK/EXE ডাউনলোডযোগ্য হবে না। Android ও Windows job
+দুটিই সবুজ (success) হয়েছে কি না যাচাই করুন। শুধু একটি job সফল হলে সেটিকে
+সম্পূর্ণ build মনে করবেন না।
+
+গুরুত্বপূর্ণ সেটআপ
+-----------------
+- Google Sign-In-এর জন্য Google Cloud Console-এ সঠিক OAuth Web Client ID,
+  Android OAuth client এবং package name/SHA-1 মিলিয়ে সেট করতে হবে।
+- Windows desktop Google login-এর জন্য 127.0.0.1:47821 এবং localhost origin
+  অনুমোদন করতে হবে। আপনার নিজস্ব production credentials ব্যবহার করুন।
+- এই source-এ signing keystore আছে। Repository Private রাখুন; keystore,
+  password বা OAuth secret public করবেন না। Keystore হারালে ভবিষ্যতের
+  একই Android app update-এ সমস্যা হতে পারে।
+- APK এই workflow-তে arm64-v8a target করে; 64-bit Android ডিভাইস প্রয়োজন।
+- YouTube বা অন্য কোনো সাইটের সব ভিডিও সর্বোচ্চ quality-তে নামবে—এমন নিশ্চয়তা
+  দেওয়া যায় না। সাইটের availability, account restriction, codec/format এবং
+  source-এর অনুমোদিত stream-এর ওপর নির্ভর করে। 1080p video+audio merge-এর
+  জন্য bundled FFmpeg build step সফল হওয়া জরুরি।
+- "Unlimited" বলতে অ্যাপের নিজস্ব MB cap না থাকা বোঝায়; ফোন/PC-এর ফাঁকা
+  storage, RAM, network, Windows permissions এবং server/cache settings-এর
+  বাস্তব সীমা থাকবে।
+
+এটি source + GitHub build workflow bundle; এখানে prebuilt APK/EXE অন্তর্ভুক্ত নয়।
