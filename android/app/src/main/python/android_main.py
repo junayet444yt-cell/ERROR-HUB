@@ -19,6 +19,14 @@ def _setup_ffmpeg(native_dir, files_dir):
         os.symlink(lib, link)
         ok = subprocess.run([link, "-version"], capture_output=True, timeout=20).returncode == 0
         if ok:
+            # Bundle ffprobe beside ffmpeg when the build supplied it. This enables
+            # the Info panel to read the actual downloaded media metadata on Android.
+            probe_lib = os.path.join(native_dir or "", "libffprobe.so")
+            if os.path.exists(probe_lib):
+                probe_link = os.path.join(b, "ffprobe")
+                if os.path.lexists(probe_link):
+                    os.remove(probe_link)
+                os.symlink(probe_lib, probe_link)
             os.environ["PATH"] = b + os.pathsep + os.environ.get("PATH", "")
         return ok
     except Exception:
