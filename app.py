@@ -616,8 +616,15 @@ def download_direct(url, vid, referer="https://x.com/"):
     ctype = (r.headers.get_content_type() or "").lower()
     if not (ctype.startswith("video/") or ctype in ("application/octet-stream", "application/mp4", "binary/octet-stream")):
         raise RuntimeError("link is not a video file (%s)" % ctype)
-    path = os.path.join(CACHE, vid + ".mp4")
-    total, limit = 0, MAX_MB * 1024 * 1024
+    # Keep the real container extension where possible; X media is normally MP4.
+    suffix = os.path.splitext(urlparse(r.geturl()).path)[1].lower()
+    ctype_ext = {"video/mp4": ".mp4", "application/mp4": ".mp4",
+                 "video/webm": ".webm", "video/quicktime": ".mov",
+                 "video/x-m4v": ".m4v", "video/3gpp": ".3gp"}.get(ctype, "")
+    ext = ctype_ext or (suffix if suffix in (".mp4", ".webm", ".mov", ".m4v", ".3gp") else ".mp4")
+    path = os.path.join(CACHE, vid + ext)
+    total = 0
+    limit = MAX_MB * 1024 * 1024 if MAX_MB > 0 else None  # 0 means no app-imposed file-size cap
     try:
         with open(path, "wb") as f:
             while True:
@@ -625,13 +632,20 @@ def download_direct(url, vid, referer="https://x.com/"):
                 if not chunk:
                     break
                 total += len(chunk)
-                if total > limit:
+                if limit is not None and total > limit:
                     raise RuntimeError("video is bigger than the %d MB limit" % MAX_MB)
                 f.write(chunk)
+        if total == 0:
+            raise RuntimeError("X returned an empty video file. The post may be restricted or its media link may have expired.")
     except Exception:
         if os.path.exists(path):
             os.remove(path)
         raise
+    finally:
+        try:
+            r.close()
+        except Exception:
+            pass
     return path
 
 
@@ -1450,7 +1464,7 @@ def media_tool():
         if r.returncode != 0 or not os.path.exists(out) or os.path.getsize(out) == 0:
             drop(new)
             return jsonify(error="The tool failed: " + (r.stderr or "unknown error").strip().splitlines()[-1][:160] if (r.stderr or "").strip() else "The tool failed."), 500
-        if os.path.getsize(out) > MAX_MB * 1048576:
+        if MAX_MB > 0 and os.path.getsize(out) > MAX_MB * 1048576:
             drop(new)
             return jsonify(error="The result is larger than the %d MB limit." % MAX_MB), 400
         label = {"clip": "Clip", "mp3": "Audio", "gif": "GIF", "mute": "Muted"}[op]
