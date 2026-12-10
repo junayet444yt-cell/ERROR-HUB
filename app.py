@@ -1100,7 +1100,7 @@ def auth_google():
 # before it hands out the real download link, and always blocks some data-centre IPs.
 TB_NAMES = {"terabox", "teraboxapp", "1024terabox", "1024tera", "teraboxlink", "terafileshare", "terasharefile", "terasharelink",
             "freeterabox", "4funbox", "mirrobox", "nephobox", "momerybox", "tibibox", "gibibox", "dubox", "teraboxshare"}
-TB_API_HOSTS = ("www.terabox.com", "www.1024terabox.com", "www.teraboxapp.com")
+TB_API_HOSTS = ("www.terabox.com", "www.terabox.app", "www.1024terabox.com", "www.1024tera.com", "www.teraboxapp.com")
 TB_VIDEO_EXT = {"mp4", "mkv", "webm", "mov", "avi", "m4v", "flv", "3gp", "ts", "wmv", "mpg", "mpeg"}
 
 
@@ -1130,13 +1130,33 @@ def _tb_cookie():
     return ("ndus=" + c) if c and "=" not in c else c
 
 
-def _tb_get(url, referer, timeout=25):
+def _tb_session(base, short):
+    """Opens the share page like a browser would: collects Terabox's own cookies and the page token (jsToken)."""
+    import urllib.request, http.cookiejar
+    jar = http.cookiejar.CookieJar()
+    handlers = [urllib.request.HTTPCookieProcessor(jar)] + ([urllib.request.ProxyHandler({"http": PROXY, "https": PROXY})] if PROXY else [])
+    op, token = urllib.request.build_opener(*handlers), ""
+    try:
+        h = {"User-Agent": UA, "Accept": "text/html,application/xhtml+xml,*/*"}
+        if _tb_cookie():
+            h["Cookie"] = _tb_cookie()
+        html = op.open(urllib.request.Request(base + "/sharing/link?surl=" + short[1:], headers=h), timeout=25).read(1500000).decode("utf-8", "replace")
+        m = re.search(r"fn%28%22([0-9A-Fa-f]{20,})%22%29", html) or re.search(r"jsToken[\"']?\s*[:=]\s*[\"']([0-9A-Fa-f]{20,})", html)
+        token = m.group(1) if m else ""
+    except Exception:
+        pass
+    return op, token
+
+
+def _tb_get(url, referer, timeout=25, op=None):
     import urllib.request
-    handlers = [urllib.request.ProxyHandler({"http": PROXY, "https": PROXY})] if PROXY else []
-    h = {"User-Agent": UA, "Referer": referer, "Accept": "application/json, text/plain, */*"}
+    if op is None:
+        handlers = [urllib.request.ProxyHandler({"http": PROXY, "https": PROXY})] if PROXY else []
+        op = urllib.request.build_opener(*handlers)
+    h = {"User-Agent": UA, "Referer": referer, "Accept": "application/json, text/plain, */*", "X-Requested-With": "XMLHttpRequest"}
     if _tb_cookie():
         h["Cookie"] = _tb_cookie()
-    with urllib.request.build_opener(*handlers).open(urllib.request.Request(url, headers=h), timeout=timeout) as r:
+    with op.open(urllib.request.Request(url, headers=h), timeout=timeout) as r:
         raw = r.read(4000000).decode("utf-8", "replace")
     try:
         return json.loads(raw)
@@ -1162,22 +1182,25 @@ def _tb_entry(e):
             "path": str(e.get("path") or ""), "cat": str(e.get("category") or "")}
 
 
-def terabox_list(short):
+def terabox_list(short, pref=None):
     """Returns (share, [file, ...]). Folders are opened (2 levels deep, 150 files at most)."""
     err = "Terabox did not answer"
-    for host in TB_API_HOSTS:
+    hosts = ([pref] if pref else []) + [h for h in TB_API_HOSTS if h != pref]
+    for host in hosts:
         base = "https://" + host
         ref = base + "/sharing/link?surl=" + short[1:]
+        op, tok = _tb_session(base, short)
+        extra = {"jsToken": tok} if tok else {}
         try:
-            info = _tb_get(base + "/api/shorturlinfo?" + _tb_params(shorturl=short, root=1), ref)
+            info = _tb_get(base + "/api/shorturlinfo?" + _tb_params(shorturl=short, root=1, **extra), ref, op=op)
         except Exception as e:
             err = str(e)[:120]
             continue
         if info.get("errno") not in (0, None):
-            err = "Terabox error %s (the link may be expired, deleted, password protected or private)" % info.get("errno")
+            err = "Terabox error %s. Terabox is probably asking for a login or blocking this connection (or the link is expired / private). Add TERABOX_COOKIE (see README) and try again." % info.get("errno")
             continue
         share = {"host": base, "ref": ref, "short": short, "shareid": info.get("shareid"), "uk": info.get("uk"),
-                 "sign": info.get("sign"), "timestamp": info.get("timestamp")}
+                 "sign": info.get("sign"), "timestamp": info.get("timestamp"), "op": op, "tok": tok}
         out = []
 
         def walk(items, depth):
@@ -1188,7 +1211,7 @@ def terabox_list(short):
                     if depth < 2:
                         try:
                             sub = _tb_get(base + "/share/list?" + _tb_params(shorturl=short, dir=e.get("path") or "", root=0, page=1, num=100,
-                                                                              by="name", order="asc"), ref)
+                                                                              by="name", order="asc", **extra), ref, op=op)
                             walk(sub.get("list") or [], depth + 1)
                         except Exception:
                             pass
@@ -1197,7 +1220,7 @@ def terabox_list(short):
         items = info.get("list") or []
         if not items:
             try:
-                items = _tb_get(base + "/share/list?" + _tb_params(shorturl=short, root=1, page=1, num=100, by="name", order="asc"), ref).get("list") or []
+                items = _tb_get(base + "/share/list?" + _tb_params(shorturl=short, root=1, page=1, num=100, by="name", order="asc", **extra), ref, op=op).get("list") or []
             except Exception:
                 items = []
         walk(items, 0)
@@ -1217,7 +1240,8 @@ def terabox_dlink(share, f):
         try:
             d = _tb_get(share["host"] + path + "?" + _tb_params(sign=share["sign"], timestamp=share["timestamp"], shareid=share["shareid"],
                                                                 uk=share["uk"], primaryid=share["shareid"], product="share", nozip=0,
-                                                                fid_list="[%s]" % f["fs_id"]), share["ref"])
+                                                                fid_list="[%s]" % f["fs_id"], **({"jsToken": share["tok"]} if share.get("tok") else {})),
+                        share["ref"], op=share.get("op"))
         except Exception as e:
             err = str(e)[:120]
             continue
@@ -1308,7 +1332,8 @@ def terabox_fetch(url, vid):
     if not short:
         return jsonify(error="This Terabox link is not complete. Paste the full share link (it looks like terabox.com/s/1AbCd...)."), 400
     try:
-        share, flist = terabox_list(short)
+        h0 = (urlparse(url).hostname or "").lower()
+        share, flist = terabox_list(short, ("www." + h0[4:] if h0.startswith("www.") else "www." + h0) if _tb_host_ok(h0) else None)
     except Exception as e:
         track("fetch_fail", site_of(url), "terabox_list")
         return jsonify(error="Could not read this Terabox link: " + re.sub(r"\s+", " ", str(e))[:200]), 400
