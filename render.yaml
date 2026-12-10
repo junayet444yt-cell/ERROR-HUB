@@ -14,4 +14,4 @@ services:
       - key: RATE_MAX
         value: "20"
       # Private site: add ACCESS_PASSWORD in the Render dashboard. Public site: leave it out.
-      # Optional: CONTACT_EMAIL, PROXY_URL, KEEP_MINUTES, MAX_JOBS, MAX_CACHE_MB, USE_COOKIES=1, COOKIES_B64 (Instagram login cookies)
+      # Optional: CONTACT_EMAIL, PROXY_URL, KEEP_MINUTES, MAX_JOBS, MAX_CACHE_MB, USE_COOKIES=1, COOKIES_B64 (Instagram login cookies), TERABOX_COOKIE (Terabox 'ndus' cookie)

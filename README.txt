@@ -46,6 +46,7 @@ SECRET_KEY       long random text, keeps sign-ins valid after restart
 PROXY_URL        proxy for sites that block the server, e.g. socks5://user:pass@host:port
 BLOCKED_SITES   comma list of ADDITIONAL blocked sites (Reddit and adult sites are always blocked)
 COOKIES_B64      Instagram login cookies (base64 of cookies.txt) - or upload cookies.txt
+TERABOX_COOKIE  Terabox share links (any file type). Value of the 'ndus' cookie of a free Terabox account. Needed when Terabox asks for a login before it gives the download link. Windows EXE: put a file named terabox.txt (just that cookie value inside) next to the exe
 KEEPALIVE_URL    only if not on Render; Render fills it automatically
 USE_COOKIES      set to 1 to use cookies.txt (do NOT use your personal cookies on a public site)
 

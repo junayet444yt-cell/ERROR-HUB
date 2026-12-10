@@ -1004,7 +1004,7 @@ def build_meta(info, host=""):
             "width": num("width"), "height": num("height"), "tags": tags, "categories": [str(c)[:30] for c in (info.get("categories") or [])[:5]] if isinstance(info.get("categories"), list) else []}
 
 
-def reply(vid, info, alts, host="", quality="", enhance=False):
+def reply(vid, info, alts, host="", quality="", enhance=False, extra=None, private=None):
     found = [f for f in glob.glob(os.path.join(CACHE, vid + ".*")) if not f.endswith((".part", ".ytdl"))]
     if not found:
         drop(vid)
@@ -1024,14 +1024,16 @@ def reply(vid, info, alts, host="", quality="", enhance=False):
         others.append({"n": i, "dur": d})
     meta = build_meta(info, host)
     with lock:
-        files[vid] = {"path": path, "title": title, "ts": time.time(), "alts": alts[:6], "host": host, "meta": meta}
+        files[vid] = {"path": path, "title": title, "ts": time.time(), "alts": alts[:6], "host": host, "meta": meta, **(private or {})}
     track("fetch_ok", host)
     ext = os.path.splitext(path)[1].lstrip(".").lower()
     is_audio = ext in ("mp3", "m4a", "opus", "ogg", "wav")
-    return jsonify(id=vid, url="/media/" + vid, title=title, thumbnail=info.get("thumbnail"),
+    payload = dict(id=vid, url="/media/" + vid, title=title, thumbnail=info.get("thumbnail"),
                    duration=mine, size=os.path.getsize(path), others=others,
                    height=None if is_audio else (new_h or info.get("height")), ext=ext, audio=is_audio, asked=quality,
                    enhanced=enhanced, meta=meta)
+    payload.update(extra or {})
+    return jsonify(**payload)
 
 
 @app.route("/api/auth/status")
@@ -1090,6 +1092,265 @@ def auth_google():
     track("google_login", "google")
     return jsonify(ok=True, token=email + "|" + str(exp) + "|" + _sign(LOCAL_KEY, email, exp), email=email,
                    name=str(info.get("name") or "")[:80], picture=str(info.get("picture") or "")[:300])
+
+
+# =====================  Terabox share links (ANY file type: video, audio, zip, pdf, apk ...)  =====================
+# Terabox has no yt-dlp extractor, so the app talks to the public share API itself.
+# Optional: TERABOX_COOKIE (the value of the "ndus" cookie of a free Terabox account) - Terabox often asks for a login
+# before it hands out the real download link, and always blocks some data-centre IPs.
+TB_NAMES = {"terabox", "teraboxapp", "1024terabox", "1024tera", "teraboxlink", "terafileshare", "terasharefile", "terasharelink",
+            "freeterabox", "4funbox", "mirrobox", "nephobox", "momerybox", "tibibox", "gibibox", "dubox", "teraboxshare"}
+TB_API_HOSTS = ("www.terabox.com", "www.1024terabox.com", "www.teraboxapp.com")
+TB_VIDEO_EXT = {"mp4", "mkv", "webm", "mov", "avi", "m4v", "flv", "3gp", "ts", "wmv", "mpg", "mpeg"}
+
+
+def _tb_host_ok(host):
+    parts = (host or "").lower().split(".")
+    return len(parts) >= 2 and parts[-2] in TB_NAMES
+
+
+def is_terabox(url):
+    p = urlparse(url or "")
+    return _tb_host_ok(p.hostname) and ("/s/" in p.path or "surl=" in p.query)
+
+
+def terabox_short(url):
+    """'https://terabox.com/s/1AbC..' -> '1AbC..'   ('...filelist?surl=AbC' -> '1AbC')"""
+    from urllib.parse import parse_qs
+    p = urlparse(url)
+    m = re.search(r"/s/([\w-]+)", p.path)
+    if m:
+        return m.group(1)
+    q = parse_qs(p.query).get("surl")
+    return ("1" + q[0]) if q and q[0] else None
+
+
+def _tb_cookie():
+    c = os.environ.get("TERABOX_COOKIE", "").strip()
+    return ("ndus=" + c) if c and "=" not in c else c
+
+
+def _tb_get(url, referer, timeout=25):
+    import urllib.request
+    handlers = [urllib.request.ProxyHandler({"http": PROXY, "https": PROXY})] if PROXY else []
+    h = {"User-Agent": UA, "Referer": referer, "Accept": "application/json, text/plain, */*"}
+    if _tb_cookie():
+        h["Cookie"] = _tb_cookie()
+    with urllib.request.build_opener(*handlers).open(urllib.request.Request(url, headers=h), timeout=timeout) as r:
+        raw = r.read(4000000).decode("utf-8", "replace")
+    try:
+        return json.loads(raw)
+    except Exception:
+        raise RuntimeError("Terabox did not answer with data (it may be blocking this server)")
+
+
+def _tb_params(**kw):
+    from urllib.parse import urlencode
+    base = {"app_id": "250528", "web": "1", "channel": "dubox", "clienttype": "0"}
+    base.update(kw)
+    return urlencode(base)
+
+
+def _tb_entry(e):
+    th = e.get("thumbs") if isinstance(e.get("thumbs"), dict) else {}
+    try:
+        size = int(e.get("size") or 0)
+    except Exception:
+        size = 0
+    return {"name": clean_title(e.get("server_filename") or e.get("filename") or "file"), "size": size, "fs_id": str(e.get("fs_id") or ""),
+            "dlink": str(e.get("dlink") or ""), "thumb": th.get("url3") or th.get("url2") or th.get("url1") or None,
+            "path": str(e.get("path") or ""), "cat": str(e.get("category") or "")}
+
+
+def terabox_list(short):
+    """Returns (share, [file, ...]). Folders are opened (2 levels deep, 150 files at most)."""
+    err = "Terabox did not answer"
+    for host in TB_API_HOSTS:
+        base = "https://" + host
+        ref = base + "/sharing/link?surl=" + short[1:]
+        try:
+            info = _tb_get(base + "/api/shorturlinfo?" + _tb_params(shorturl=short, root=1), ref)
+        except Exception as e:
+            err = str(e)[:120]
+            continue
+        if info.get("errno") not in (0, None):
+            err = "Terabox error %s (the link may be expired, deleted, password protected or private)" % info.get("errno")
+            continue
+        share = {"host": base, "ref": ref, "short": short, "shareid": info.get("shareid"), "uk": info.get("uk"),
+                 "sign": info.get("sign"), "timestamp": info.get("timestamp")}
+        out = []
+
+        def walk(items, depth):
+            for e in items:
+                if len(out) >= 150:
+                    return
+                if str(e.get("isdir")) == "1":
+                    if depth < 2:
+                        try:
+                            sub = _tb_get(base + "/share/list?" + _tb_params(shorturl=short, dir=e.get("path") or "", root=0, page=1, num=100,
+                                                                              by="name", order="asc"), ref)
+                            walk(sub.get("list") or [], depth + 1)
+                        except Exception:
+                            pass
+                else:
+                    out.append(_tb_entry(e))
+        items = info.get("list") or []
+        if not items:
+            try:
+                items = _tb_get(base + "/share/list?" + _tb_params(shorturl=short, root=1, page=1, num=100, by="name", order="asc"), ref).get("list") or []
+            except Exception:
+                items = []
+        walk(items, 0)
+        if out:
+            return share, out
+        err = "This Terabox link has no files in it"
+    raise RuntimeError(err)
+
+
+def terabox_dlink(share, f):
+    if f["dlink"]:
+        return f["dlink"]
+    if not re.fullmatch(r"\d{1,25}", f["fs_id"] or ""):
+        raise RuntimeError("Terabox did not give a file id")
+    err = "Terabox did not give a download link"
+    for path in ("/share/download", "/api/sharedownload"):
+        try:
+            d = _tb_get(share["host"] + path + "?" + _tb_params(sign=share["sign"], timestamp=share["timestamp"], shareid=share["shareid"],
+                                                                uk=share["uk"], primaryid=share["shareid"], product="share", nozip=0,
+                                                                fid_list="[%s]" % f["fs_id"]), share["ref"])
+        except Exception as e:
+            err = str(e)[:120]
+            continue
+        dl = d.get("dlink") or ((d.get("list") or [{}])[0].get("dlink") if isinstance(d.get("list"), list) and d.get("list") else "")
+        if d.get("errno") in (0, None) and dl:
+            return dl
+        err = "Terabox refused the download (error %s). It usually needs a login: add TERABOX_COOKIE (see README)." % d.get("errno")
+    raise RuntimeError(err)
+
+
+def download_file(url, vid, name, referer):
+    """Saves any file type to the cache. Redirects are followed by hand so the cookie never leaves Terabox and every hop is checked."""
+    import urllib.request, urllib.error
+
+    class _NoRedirect(urllib.request.HTTPRedirectHandler):
+        def redirect_request(self, *a, **k):
+            return None
+    handlers = [_NoRedirect()] + ([urllib.request.ProxyHandler({"http": PROXY, "https": PROXY})] if PROXY else [])
+    op = urllib.request.build_opener(*handlers)
+    cur, r = url, None
+    for _ in range(6):
+        if not url_is_safe(cur):
+            raise RuntimeError("blocked link")
+        h = {"User-Agent": UA, "Referer": referer}
+        if _tb_cookie() and _tb_host_ok(urlparse(cur).hostname):
+            h["Cookie"] = _tb_cookie()
+        try:
+            r = op.open(urllib.request.Request(cur, headers=h), timeout=30)
+            break
+        except urllib.error.HTTPError as e:
+            loc = e.headers.get("Location") if e.headers else None
+            if e.code in (301, 302, 303, 307, 308) and loc:
+                cur = urljoin(cur, loc)
+                continue
+            raise RuntimeError("the Terabox download server said HTTP %d" % e.code)
+    if r is None:
+        raise RuntimeError("too many redirects")
+    if (r.headers.get_content_type() or "").lower() in ("text/html", "application/json", "text/plain"):
+        raise RuntimeError("Terabox sent a web page instead of the file (login needed or daily limit reached)")
+    limit = MAX_MB * 1024 * 1024
+    try:
+        if int(r.headers.get("Content-Length") or 0) > limit:
+            raise RuntimeError("file is bigger than the %d MB limit" % MAX_MB)
+    except ValueError:
+        pass
+    ext = os.path.splitext(name)[1].lstrip(".").lower()
+    ext = ext if re.fullmatch(r"[a-z0-9]{1,8}", ext) else "bin"
+    path, total = os.path.join(CACHE, vid + "." + ext), 0
+    try:
+        with open(path, "wb") as fh:
+            while True:
+                chunk = r.read(512 * 1024)
+                if not chunk:
+                    break
+                total += len(chunk)
+                if total > limit:
+                    raise RuntimeError("file is bigger than the %d MB limit" % MAX_MB)
+                fh.write(chunk)
+    except Exception:
+        if os.path.exists(path):
+            os.remove(path)
+        raise
+    if total == 0:
+        os.remove(path)
+        raise RuntimeError("Terabox sent an empty file")
+    return path
+
+
+def _tb_pick_default(flist):
+    return next((i for i, f in enumerate(flist) if f["cat"] == "1" or f["name"].rsplit(".", 1)[-1].lower() in TB_VIDEO_EXT), 0)
+
+
+def _tb_serve(vid, share, flist, n, url, host):
+    f = flist[n]
+    dl = terabox_dlink(share, f)
+    download_file(dl, vid, f["name"], share["ref"])
+    stem = f["name"].rsplit(".", 1)[0] if "." in f["name"] else f["name"]
+    info = {"title": stem, "thumbnail": f["thumb"], "duration": None, "extractor_key": "Terabox", "webpage_url": url}
+    path = max(glob.glob(os.path.join(CACHE, vid + ".*")), key=os.path.getsize)
+    ext = os.path.splitext(path)[1].lstrip(".").lower()
+    pub = {"tb": [{"n": i, "name": x["name"][:80], "size": x["size"]} for i, x in enumerate(flist)] if len(flist) > 1 else [],
+           "isfile": ext not in TB_VIDEO_EXT and ext not in ("mp3", "m4a", "opus", "ogg", "wav")}
+    return reply(vid, info, [], host, "", enhance=False, extra=pub, private={"tb_share": share, "tb_list": flist, "tb_url": url})
+
+
+def terabox_fetch(url, vid):
+    short = terabox_short(url)
+    if not short:
+        return jsonify(error="This Terabox link is not complete. Paste the full share link (it looks like terabox.com/s/1AbCd...)."), 400
+    try:
+        share, flist = terabox_list(short)
+    except Exception as e:
+        track("fetch_fail", site_of(url), "terabox_list")
+        return jsonify(error="Could not read this Terabox link: " + re.sub(r"\s+", " ", str(e))[:200]), 400
+    if not adult_allowed() and any(adult_text(f["name"]) for f in flist[:60]):
+        raise AdultBlocked("terabox file names")
+    try:
+        return _tb_serve(vid, share, flist, _tb_pick_default(flist), url, site_of(url))
+    except AdultBlocked:
+        raise
+    except Exception as e:
+        drop(vid)
+        track("fetch_fail", site_of(url), "terabox_download")
+        return jsonify(error="Could not download from Terabox: " + re.sub(r"\s+", " ", str(e).replace("ERROR: ", ""))[:200]), 400
+
+
+@app.route("/api/terabox/pick", methods=["POST"])
+@need_auth
+def terabox_pick():
+    if not auth_ok():
+        return jsonify(error="Please sign in first.", auth_required=True), 403
+    body = request.get_json(silent=True) or {}
+    item = files.get(str(body.get("id") or ""))
+    try:
+        share, flist, url, n = item["tb_share"], item["tb_list"], item["tb_url"], int(body.get("n"))
+        flist[n]
+    except Exception:
+        return jsonify(error="That choice expired. Paste the link again."), 400
+    if not rate_ok("fetch"):
+        return jsonify(error="Too many requests. Please wait a few minutes and try again."), 429
+    if cache_full():
+        return jsonify(error="Server storage is full right now. Try again in a few minutes."), 503
+    if not slots.acquire(blocking=False):
+        return jsonify(error="Server is busy with other downloads. Try again in a minute."), 503
+    try:
+        vid = uuid.uuid4().hex[:12]
+        try:
+            return _tb_serve(vid, share, flist, n, url, item.get("host", ""))
+        except Exception as e:
+            drop(vid)
+            return jsonify(error="Could not download from Terabox: " + re.sub(r"\s+", " ", str(e).replace("ERROR: ", ""))[:200]), 400
+    finally:
+        slots.release()
 
 
 @app.route("/api/alt", methods=["POST"])
@@ -1270,6 +1531,8 @@ def fetch():
         return jsonify(error="Server is busy with other downloads. Try again in a minute."), 503
     try:
         vid = uuid.uuid4().hex[:12]
+        if is_terabox(url):   # Terabox share link: any file type, no yt-dlp involved
+            return terabox_fetch(url, vid)
         info, err, alts = None, None, []
         if is_x(url) and not os.path.exists(COOKIES):  # no login cookies: the lookup services are the best first try
             try:

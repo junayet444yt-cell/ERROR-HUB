@@ -713,7 +713,7 @@ setInterval(()=>{fetch('/api/ping',{cache:'no-store'}).catch(()=>{})},15000);
 /* ---- link downloader ---- */
 function fmtDur(s){s=Math.round(s);const h=Math.floor(s/3600),m=Math.floor(s%3600/60),x=s%60;return (h?h+':'+String(m).padStart(2,'0'):m)+':'+String(x).padStart(2,'0')}
 function showRes(d){
-  vid.src='/media/'+d.id; if(d.thumbnail&&!d.audio) vid.poster=d.thumbnail;
+  if(!d.isfile){vid.src='/media/'+d.id; if(d.thumbnail&&!d.audio) vid.poster=d.thumbnail}
   if(window.playerReset)playerReset(!!d.audio);
   $('ttl').textContent=d.title; $('dl').href='/media/'+d.id+'?dl=1';
   const meta=$('meta');meta.textContent='';
@@ -723,7 +723,7 @@ function showRes(d){
   add((d.size/1048576).toFixed(1)+' MB');
   if(typeof d.duration==='number'&&d.duration>0)add(fmtDur(d.duration));
   const asked=+d.asked;
-  $('low').textContent=d.enhanced?'Enhanced to 1080p (the original was lower quality).':(!d.audio&&asked&&d.height&&d.height<asked*0.9)?asked+'p is not available for this video. Got '+d.height+'p, the closest lower quality.':'';
+  $('low').textContent=d.isfile?'This is a file, not a video, so it cannot be played here. Tap Download to save it.':d.enhanced?'Enhanced to 1080p (the original was lower quality).':(!d.audio&&asked&&d.height&&d.height<asked*0.9)?asked+'p is not available for this video. Got '+d.height+'p, the closest lower quality.':'';
   $('res').style.display='block';
   const box=$('alts');box.textContent='';
   if(d.others&&d.others.length){
@@ -734,9 +734,28 @@ function showRes(d){
       const t=Math.round(o.dur||0);b.textContent=o.dur?(Math.floor(t/60)+':'+String(t%60).padStart(2,'0')):'?';
       b.onclick=()=>pickAlt(d.id,o.n);box.appendChild(b);
     });
+  }else if(d.tb&&d.tb.length>1){
+    box.style.display='flex';
+    box.append('Other files in this Terabox link:');
+    d.tb.slice(0,40).forEach(o=>{
+      const b=document.createElement('button');b.type='button';
+      b.textContent=o.name.slice(0,36)+' - '+(o.size/1048576).toFixed(1)+' MB';
+      b.onclick=()=>pickTb(d.id,o.n);box.appendChild(b);
+    });
   }else box.style.display='none';
 }
 function remember(d){store.set('evdLast',JSON.stringify({id:d.id,title:d.title,thumbnail:d.thumbnail,size:d.size,others:d.others,height:d.height,ext:d.ext,audio:d.audio,asked:d.asked,duration:d.duration,t:Date.now()}))}
+async function pickTb(id,n){
+  closeVideo();go.disabled=true;$('bar').classList.add('on');loadShow(true);let sec2=0;const t2=setInterval(()=>loadTick(++sec2),1000);loadTick(0);
+  try{
+    const r=await fetch('/api/terabox/pick',{method:'POST',headers:{'Content-Type':'application/json',...authH()},body:JSON.stringify({id,n})});
+    let d={};try{d=await r.json()}catch(e){throw new Error('Something went wrong')}
+    if(!r.ok)throw new Error(d.error||'Something went wrong');
+    showRes(d);say('');
+    $('res').scrollIntoView({behavior:'smooth'});
+  }catch(e){say(e.message,true)}
+  finally{clearInterval(t2);go.disabled=false;$('bar').classList.remove('on');loadShow(false)}
+}
 async function pickAlt(id,n){
   closeVideo();go.disabled=true;$('bar').classList.add('on');loadShow(true);let sec2=0;const t2=setInterval(()=>loadTick(++sec2),1000);loadTick(0);
   try{
