@@ -9,6 +9,7 @@ const ft=s=>{s=Math.max(0,Math.round(s||0));const h=Math.floor(s/3600),m=Math.fl
 const safeName=t=>(String(t||'video').replace(/[\\/:*?"<>|\x00-\x1f]+/g,'').replace(/\s+/g,' ').trim().slice(0,80)||'video');
 const ST=(k,d)=>store.get(k,d), SS=(k,v)=>store.set(k,v);
 const isApp=!!window.AndroidBridge;
+const hasLib=!!(window.AndroidBridge&&window.AndroidBridge.listDownloads);
 let cur=null;                      // the video that is on screen
 let quiet=false;                   // true while a lab output is previewed (not added to history)
 
@@ -67,6 +68,7 @@ drawScan();
 /* ---------- modes ---------- */
 const modes=E('nav','nx-modes');modes.setAttribute('aria-label','Mode');
 const MD=[['single','SINGLE'],['batch','BATCH'],['hist','HISTORY'],['prof','PROFILE'],['hud','SYSTEM']];
+if(hasLib)MD.splice(4,0,['lib','FILES']);
 MD.forEach(([k,l])=>{const b=E('button');b.type='button';b.dataset.m=k;b.textContent=l;b.onclick=()=>setMode(k);modes.appendChild(b)});
 const kb=E('button','nx-k');kb.type='button';kb.textContent='⌘K';kb.title='Command palette (Ctrl+K)';kb.onclick=()=>openPal();modes.appendChild(kb);
 g('card').before(modes);
@@ -75,7 +77,7 @@ let mode='single';
 function setMode(m){
   mode=m;document.body.className=document.body.className.replace(/\bnx-m-\w+/g,'').trim();document.body.classList.add('nx-m-'+m);
   modes.querySelectorAll('button[data-m]').forEach(b=>b.classList.toggle('on',b.dataset.m===m));
-  if(m==='hist')renderHist();if(m==='prof')renderProf();if(m==='hud'){hudTick(true)}if(m==='batch')renderBatch();
+  if(m==='lib')loadLib();if(m==='hist')renderHist();if(m==='prof')renderProf();if(m==='hud'){hudTick(true)}if(m==='batch')renderBatch();
   window.scrollTo({top:0,behavior:'smooth'});
 }
 
@@ -84,7 +86,7 @@ let H=[];try{H=JSON.parse(ST('nxHist','[]'))||[]}catch(e){H=[]}
 let stats={n:0,b:0,t:0};try{stats=Object.assign(stats,JSON.parse(ST('nxStats','{}')))}catch(e){}
 const saveH=()=>{SS('nxHist',JSON.stringify(H.slice(0,80)));SS('nxStats',JSON.stringify(stats))};
 function addHist(d){
-  const u=cleanUrl(url.value);if(!u||!d||!d.id)return;
+  const u=cleanUrl(url.value);if(!u||!d||!d.id||ST('nxPriv','0')==='1')return;
   if(H.some(h=>h.id===d.id))return;
   H.unshift({id:d.id,u,title:d.title,thumb:d.thumbnail||'',size:d.size,ext:d.ext,audio:!!d.audio,h:d.height||0,dur:d.duration||0,q:quality,ts:Date.now()});
   H=H.slice(0,80);stats.n++;saveH();
@@ -101,9 +103,9 @@ function renderHist(){
     const th=E('div','th');if(h.thumb)th.style.backgroundImage='url("'+h.thumb.replace(/"/g,'%22')+'")';else th.textContent=h.audio?'MP3':'VID';
     const tx=E('div','tx');tx.innerHTML='<p class="tt">'+esc(h.title)+'</p><p class="ss">'+(h.audio?'AUDIO':(h.h?h.h+'p':'VIDEO'))+' · '+bytes(h.size)+(h.dur?' · '+ft(h.dur):'')+' · '+new Date(h.ts).toLocaleDateString()+'</p>';
     const ac=E('div','ac');
-    const r=E('button','nx-btn sm pri');r.type='button';r.textContent='RE-FETCH';r.onclick=()=>{setMode('single');setUrl(h.u);run()};
-    const c=E('button','nx-btn sm');c.type='button';c.textContent='COPY';c.onclick=()=>copy(h.u);
-    const x=E('button','nx-btn sm dng');x.type='button';x.textContent='✕';x.setAttribute('aria-label','Remove');x.onclick=()=>{H=H.filter(z=>z!==h);saveH();renderHist()};
+    const r=E('button','nx-btn nsm pri');r.type='button';r.textContent='RE-FETCH';r.onclick=()=>{setMode('single');setUrl(h.u);run()};
+    const c=E('button','nx-btn nsm');c.type='button';c.textContent='COPY';c.onclick=()=>copy(h.u);
+    const x=E('button','nx-btn nsm dng');x.type='button';x.textContent='✕';x.setAttribute('aria-label','Remove');x.onclick=()=>{H=H.filter(z=>z!==h);saveH();renderHist()};
     ac.append(r,c,x);it.append(th,tx,ac);box.appendChild(it);
   });
 }
@@ -262,8 +264,8 @@ function labReset(){g('nxOuts').textContent='';g('nxIntel').className='nx-intel'
 function addOut(d,note){
   const it=E('div','nx-it');const tx=E('div','tx');tx.innerHTML='<p class="tt">'+esc(d.title)+'</p><p class="ss">'+esc(String(d.ext).toUpperCase())+' · '+bytes(d.size)+(note?' · '+esc(note):'')+'</p>';
   const ac=E('div','ac');
-  const sv=E('button','nx-btn sm pri');sv.type='button';sv.textContent='SAVE';sv.onclick=()=>dlFx(d);
-  const pv=E('button','nx-btn sm');pv.type='button';pv.textContent='PLAY';pv.onclick=()=>{quiet=true;try{showRes(d)}finally{quiet=false}toast('Playing the result. Paste the link again to go back.')};
+  const sv=E('button','nx-btn nsm pri');sv.type='button';sv.textContent='SAVE';sv.onclick=()=>dlFx(d);
+  const pv=E('button','nx-btn nsm');pv.type='button';pv.textContent='PLAY';pv.onclick=()=>{quiet=true;try{showRes(d)}finally{quiet=false}toast('Playing the result. Paste the link again to go back.')};
   ac.append(sv,pv);it.append(tx,ac);g('nxOuts').prepend(it);
 }
 const busy=t=>{g('nxBz').classList.add('on');g('nxBt').textContent=t};
@@ -484,10 +486,10 @@ function renderBatch(){
     const k=scanKind(it.u),lbl={q:'QUEUED',run:'WORKING',ok:'READY',bad:'FAILED'}[it.s];
     const tx=E('div','tx');tx.innerHTML='<p class="tt">'+esc(it.d?it.d.title:(k?k.name+' · '+k.kind:it.u))+'</p><p class="ss"><span class="nx-st '+(it.s==='ok'?'ok':it.s==='bad'?'bad':it.s==='run'?'run':'')+'">'+lbl+'</span>'+esc(it.note||(it.d?bytes(it.d.size)+(it.d.height?' · '+it.d.height+'p':''):it.err||''))+'</p>';
     const ac=E('div','ac');
-    if(it.s==='ok'){const o=E('button','nx-btn sm');o.type='button';o.textContent='OPEN';o.onclick=()=>{setMode('single');quiet=true;try{showRes(it.d)}finally{quiet=false}g('res').scrollIntoView({behavior:'smooth'})};
-      const s=E('button','nx-btn sm pri');s.type='button';s.textContent='SAVE';s.onclick=()=>dlFx(it.d);ac.append(o,s)}
-    if(it.s==='bad'){const r=E('button','nx-btn sm');r.type='button';r.textContent='RETRY';r.onclick=()=>{it.s='q';it.err='';it.note='';renderBatch();if(!B.run)runQueue()};ac.appendChild(r)}
-    if(it.s!=='run'){const x=E('button','nx-btn sm dng');x.type='button';x.textContent='✕';x.setAttribute('aria-label','Remove');x.onclick=()=>{B.items=B.items.filter(z=>z!==it);renderBatch()};ac.appendChild(x)}
+    if(it.s==='ok'){const o=E('button','nx-btn nsm');o.type='button';o.textContent='OPEN';o.onclick=()=>{setMode('single');quiet=true;try{showRes(it.d)}finally{quiet=false}g('res').scrollIntoView({behavior:'smooth'})};
+      const s=E('button','nx-btn nsm pri');s.type='button';s.textContent='SAVE';s.onclick=()=>dlFx(it.d);ac.append(o,s)}
+    if(it.s==='bad'){const r=E('button','nx-btn nsm');r.type='button';r.textContent='RETRY';r.onclick=()=>{it.s='q';it.err='';it.note='';renderBatch();if(!B.run)runQueue()};ac.appendChild(r)}
+    if(it.s!=='run'){const x=E('button','nx-btn nsm dng');x.type='button';x.textContent='✕';x.setAttribute('aria-label','Remove');x.onclick=()=>{B.items=B.items.filter(z=>z!==it);renderBatch()};ac.appendChild(x)}
     row.append(th,tx,ac);box.appendChild(row);
   });
 }
@@ -525,6 +527,28 @@ g('nxBs').onclick=()=>{B.stop=true;toast('Stopping after the current item…')};
 g('nxBc').onclick=()=>{if(B.run)return toast('Stop the queue first','bad');B.items=[];renderBatch()};
 g('nxBa').onclick=async()=>{const R=B.items.filter(i=>i.s==='ok');if(!R.length)return toast('Nothing ready to save yet','bad');toast('Saving '+R.length+' file(s)…');for(const it of R){nativeSave(it.d);await sleep(900)}};
 if(window.Notification&&0)Notification.requestPermission();
+
+/* ---------- files saved on the phone (Android app only) ---------- */
+const lib=E('section','sys nx-pane nx-card');lib.id='nxLib';
+lib.innerHTML='<div class="in"><p class="cap">Files on this phone</p><input class="nx-in" id="nxLq" placeholder="Search files…" aria-label="Search files"><div class="nx-list" id="nxLl"></div><p class="nx-sub">These are the videos this app saved to your Downloads folder. PLAY opens your phone video player.</p></div>';
+g('card').after(lib);
+let LIB=[];
+function loadLib(){try{LIB=JSON.parse(window.AndroidBridge.listDownloads()||'[]')}catch(e){LIB=[]}renderLib()}
+function renderLib(){
+  const q=(g('nxLq').value||'').toLowerCase(),box=g('nxLl');box.textContent='';
+  const L=LIB.filter(f=>!q||(f.name||'').toLowerCase().includes(q));
+  if(!L.length){box.appendChild(E('div','nx-empty',LIB.length?'Nothing matches.':'No saved videos yet.'));return}
+  L.forEach(f=>{
+    const it=E('div','nx-it'),th=E('div','th',esc((f.name||'').split('.').pop().slice(0,4).toUpperCase()||'FILE'));
+    const tx=E('div','tx');tx.innerHTML='<p class="tt">'+esc(f.name)+'</p><p class="ss">'+bytes(f.size)+' · '+new Date((f.date||0)*1000).toLocaleDateString()+'</p>';
+    const ac=E('div','ac');
+    const pl=E('button','nx-btn nsm pri');pl.type='button';pl.textContent='PLAY';pl.onclick=()=>window.AndroidBridge.openDownload(f.id,f.mime);
+    const sh=E('button','nx-btn nsm');sh.type='button';sh.textContent='SHARE';sh.onclick=()=>window.AndroidBridge.shareDownload(f.id,f.mime);
+    const x=E('button','nx-btn nsm dng');x.type='button';x.textContent='✕';x.setAttribute('aria-label','Delete');x.onclick=()=>{if(confirm('Delete this file from your phone?\n'+f.name)){window.AndroidBridge.deleteDownload(f.id);loadLib()}};
+    ac.append(pl,sh,x);it.append(th,tx,ac);box.appendChild(it);
+  });
+}
+g('nxLq').oninput=renderLib;
 
 /* ---------- system HUD ---------- */
 const hud=E('section','sys nx-pane nx-card');hud.id='nxHud';

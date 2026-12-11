@@ -1,0 +1,13 @@
+/* ===== PLUS: gestures, activity dashboard, sleep timer ===== */
+#vid{touch-action:none}
+.pl-hud{position:absolute;left:50%;top:14%;transform:translateX(-50%);z-index:6;padding:8px 16px;border-radius:14px;background:rgba(8,4,24,.82);border:1px solid rgba(255,255,255,.22);color:#fff;font:800 13px var(--disp);letter-spacing:.1em;pointer-events:none;opacity:0;transition:opacity .15s;white-space:nowrap}
+.pl-hud.on{opacity:1}
+.pl-act canvas{display:block;width:100%;height:96px;margin-top:8px}
+.pl-top{display:grid;gap:6px;margin-top:10px}
+.pl-top div{display:flex;align-items:center;gap:10px;font:700 12px var(--ui);color:#d8d3f5}
+.pl-top span.n{flex:none;width:90px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pl-top span.b{flex:1;height:6px;border-radius:3px;background:rgba(255,255,255,.1);overflow:hidden}
+.pl-top span.b i{display:block;height:100%;background:linear-gradient(90deg,var(--n1),var(--n2))}
+.pl-top em{font-style:normal;color:var(--n2);font-family:var(--disp);font-size:10px;min-width:22px;text-align:right}
+.pl-sleep{margin-top:10px}
+.pl-sleep button.on{border-color:var(--n2);color:var(--n2)}

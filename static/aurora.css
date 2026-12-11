@@ -1,0 +1,62 @@
+/* ===================== AURORA design layer (loaded last) ===================== */
+/* calm moving colour mesh behind everything */
+#bg::before{content:"";position:absolute;inset:-25%;pointer-events:none;
+  background:radial-gradient(42% 34% at 18% 14%,rgba(124,58,237,.34),transparent 70%),radial-gradient(38% 30% at 86% 28%,rgba(34,211,238,.20),transparent 70%),radial-gradient(48% 38% at 52% 96%,rgba(236,72,153,.22),transparent 70%);
+  animation:aurMove 40s ease-in-out infinite alternate;will-change:transform}
+@keyframes aurMove{to{transform:translate3d(4%,3%,0) scale(1.1) rotate(4deg)}}
+html[data-bgs=midnight] #bg::before,html[data-bgs=amoled] #bg::before{display:none}
+html[data-bgs=amoled] body,html[data-bgs=amoled] #bg{background:#000!important}
+html[data-bgs=amoled] .sys>.in{background:linear-gradient(180deg,rgba(10,8,22,.96),rgba(2,2,8,.99))!important}
+@media (prefers-reduced-motion:reduce){#bg::before{animation:none}}
+
+/* header + hero */
+.brand .a{background:linear-gradient(90deg,#fff,#c4b5fd 45%,#67e8f9);-webkit-background-clip:text;background-clip:text;color:transparent;filter:drop-shadow(0 0 22px rgba(124,58,237,.45))}
+.hero h2{font-size:clamp(28px,8.4vw,40px)!important;letter-spacing:-.01em}
+.eyebrow{box-shadow:0 0 30px -10px rgba(34,211,238,.5)}
+
+/* glass cards */
+.sys{border-radius:30px!important}
+.sys>.in{border-radius:29px!important;background:linear-gradient(180deg,rgba(22,16,58,.80),rgba(8,6,26,.90))!important;box-shadow:inset 0 1px 0 rgba(255,255,255,.10)}
+.field input,#url{border-radius:18px!important;transition:box-shadow .2s,border-color .2s}
+#url:focus{box-shadow:0 0 0 4px rgba(124,58,237,.25),0 0 40px -12px rgba(34,211,238,.6)!important}
+.chip{transition:transform .15s,box-shadow .2s,background .2s}
+.chip:active{transform:scale(.94)}
+.go,.dl{border-radius:22px!important}
+.go{box-shadow:0 18px 44px -12px rgba(99,70,240,.85),0 0 0 1px rgba(255,255,255,.14) inset!important}
+
+/* ripple */
+.go,.dl,.ghost,.dock button{position:relative;overflow:hidden}
+.rip{position:absolute;border-radius:50%;pointer-events:none;background:rgba(255,255,255,.35);transform:scale(0);animation:rip .55s ease-out forwards}
+@keyframes rip{to{transform:scale(1);opacity:0}}
+
+/* floating dock (replaces the top tab bar) */
+.nx-modes{display:none!important}
+main{padding-bottom:128px!important}
+.dock{position:fixed;left:50%;bottom:calc(12px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);z-index:55;display:flex;gap:2px;width:min(94vw,470px);padding:6px;border-radius:28px;
+  background:linear-gradient(180deg,rgba(24,18,62,.92),rgba(9,6,28,.96));border:1px solid rgba(255,255,255,.16);box-shadow:0 22px 56px -14px #000,0 0 46px -20px var(--n1,#7c3aed),inset 0 1px 0 rgba(255,255,255,.10);animation:dockIn .6s cubic-bezier(.2,.8,.2,1) both}
+@keyframes dockIn{from{transform:translate(-50%,40px);opacity:0}}
+.dock button{flex:1 1 0;min-width:0;height:54px;border:0;border-radius:22px;background:transparent;color:#9a93c9;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;font:800 8.5px var(--disp);letter-spacing:.08em;transition:color .2s,background .25s,box-shadow .25s,transform .15s}
+.dock button svg{width:21px;height:21px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.dock button:active{transform:scale(.92)}
+.dock button.on{color:#fff;background:linear-gradient(135deg,var(--n1,#7c3aed),var(--n3,#4f46e5));box-shadow:0 10px 24px -8px var(--n1,#7c3aed)}
+body.kb .dock{display:none}
+#gear{bottom:calc(88px + env(safe-area-inset-bottom,0px))!important;right:14px!important;width:46px!important;height:46px!important;font-size:20px!important}
+#adPanic{bottom:calc(88px + env(safe-area-inset-bottom,0px))!important}
+@media (min-width:760px){.dock{width:520px}}
+
+/* Bengali */
+html[lang=bn] *{letter-spacing:normal!important}
+html[lang=bn] .hero h2{line-height:1.25}
+
+/* settings extras */
+.au-seg{display:flex;gap:6px;margin-top:8px;flex-wrap:wrap}
+.au-seg button{flex:1 1 auto;height:38px;padding:0 12px;border-radius:12px;border:1px solid rgba(255,255,255,.16);background:rgba(255,255,255,.06);color:#fff;font:800 11px var(--disp);letter-spacing:.06em}
+.au-seg button.on{border-color:transparent;background:linear-gradient(135deg,var(--n1,#7c3aed),var(--n3,#4f46e5))}
+
+/* Bengali needs bigger small-print than the Latin caps labels */
+html[lang=bn] .dock button{font-size:11px}
+html[lang=bn] .cap,html[lang=bn] .nx-stat small,html[lang=bn] .nx-scan,html[lang=bn] .eyebrow{font-size:12.5px}
+html[lang=bn] .nx-btn,html[lang=bn] .au-seg button,html[lang=bn] .nx-tools button,html[lang=bn] .nx-range button,html[lang=bn] .nx-st{font-size:12px}
+html[lang=bn] .nx-tools button{height:58px}
+html[lang=bn] .go,html[lang=bn] .dl,html[lang=bn] .ghost{font-size:16px}
+html[lang=bn] .chip{font-size:15px}

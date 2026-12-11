@@ -136,11 +136,34 @@ class AdultBlocked(BaseException):
 
 ADULT_MSG = "This link looks like adult (18+) content."
 _ctx = threading.local()
+# 18+ EDITION (separate phone app "Universal 18+ Downloader"): ERRORHUB_EDITION=adult turns the adult filter off.
+# What stays on ALWAYS, also in that edition: content that involves minors is refused (MinorBlocked below).
+ADULT_EDITION = os.environ.get("ERRORHUB_EDITION", "").strip().lower() == "adult"
+
+
+class MinorBlocked(BaseException):
+    """Never downloaded, in any edition."""
+
+
+MINOR_MSG = "Blocked: this looks like content that involves minors. That is never allowed."
+MINOR_RE = re.compile(r"\b(?:loli\w*|shota\w*|lolicon|pedo\w*|paedo\w*|jailbait|preteen\w*|pre teen\w*|underage\w*|under age|child\s*(?:porn\w*|sex\w*|abuse|nude\w*)|kid\s*(?:porn\w*|sex\w*)|cp\s*(?:video|vid|link|pack)s?|(?:1[0-7]|[5-9])\s*(?:yo|y o|yr old|yrs old|year old|years old|yearold)|(?:little|young)\s*(?:girl|boy)\s*(?:sex|porn|nude|naked)\w*|minor\s*(?:sex|porn|nude)\w*|incest\w*|rape\w*|forced sex|non ?consensual)\b", re.I)
+
+
+def minor_text(t):
+    return bool(t) and bool(MINOR_RE.search(re.sub(r"[^a-z0-9]+", " ", str(t).lower())))
+
+
+def minor_info(info):
+    if not isinstance(info, dict):
+        return False
+    parts = [info.get("title"), str(info.get("description") or "")[:800], info.get("uploader"), info.get("channel"), info.get("webpage_url"),
+             " ".join(str(x) for x in (info.get("tags") or [])[:40]), " ".join(str(x) for x in (info.get("categories") or [])[:20])]
+    return minor_text(" ".join(str(x) for x in parts if x))
 
 
 def adult_allowed():
     """True when the person has confirmed in the pop-up that they are 18 or older (sent as adult_ok)."""
-    return bool(getattr(_ctx, "adult_ok", False))
+    return ADULT_EDITION or bool(getattr(_ctx, "adult_ok", False))
 ADULT_DOMAINS = (
     "pornhub.com", "xvideos.com", "xnxx.com", "xhamster.com", "redtube.com", "youporn.com", "spankbang.com", "eporner.com",
     "tube8.com", "tnaflix.com", "beeg.com", "motherless.com", "thisvid.com", "hqporner.com", "porn.com", "sex.com", "pornone.com",
@@ -204,13 +227,19 @@ def page_check(url):
     """Unknown websites have no clean metadata: read the page itself (title, description and the standard
     'RTA' adult label that adult sites are required to carry) before anything is downloaded."""
     host = (urlparse(url).hostname or "").lower()
-    if adult_allowed() or any(host == d or host.endswith("." + d) for d in _TRUSTED_HOSTS):
+    if any(host == d or host.endswith("." + d) for d in _TRUSTED_HOSTS) or (adult_allowed() and not ADULT_EDITION):
         return
     try:
         code, text = page_get(url)
     except Exception:
         return
     head = (text or "")[:300000]
+    if ADULT_EDITION:
+        bits = re.findall(r"<title[^>]*>([^<]{0,300})", head, re.I)
+        bits += re.findall(r'<meta[^>]+(?:name|property)=["\'](?:description|keywords|og:title|og:description|twitter:title)["\'][^>]*content=["\']([^"\']{0,400})', head, re.I)
+        if minor_text(" ".join(bits)):
+            raise MinorBlocked("page words")
+        return
     if "RTA-5042-1996-1400-1577-RTA" in head:
         raise AdultBlocked("RTA label")
     if re.search(r'name=["\']rating["\'][^>]*content=["\'](?:adult|mature|rta)', head, re.I) or \
@@ -735,6 +764,8 @@ def _ydl(url, vid, headers=None, yt_clients=None, quality="1080", fmt=None):
     base_filter = ytdlp().utils.match_filter_func("!is_live & duration<=?%d" % (MAX_MINUTES * 60))
 
     def mf(info, *, incomplete=False):
+        if minor_info(info):
+            raise MinorBlocked("info")
         why = adult_reason(info)
         if why and not adult_allowed():
             raise AdultBlocked(why)
@@ -891,7 +922,7 @@ def on_error(e):
 @app.route("/api/status")
 def status():
     return jsonify(need=bool(PASSWORD), ok=bool(session.get("ok")) or not PASSWORD, contact=CONTACT,
-                   blocked=BLOCKED_NAMES, max_mb=MAX_MB, email_required=AUTH_ON, google=GOOGLE_ON, ffmpeg=bool(shutil.which("ffmpeg")),
+                   blocked=BLOCKED_NAMES, max_mb=MAX_MB, edition=("adult" if ADULT_EDITION else ""), email_required=AUTH_ON, google=GOOGLE_ON, ffmpeg=bool(shutil.which("ffmpeg")),
                    js=bool(os.environ.get("QJS_PATH") or shutil.which("deno") or shutil.which("node")), stats=bool(TEL_URL))
 
 
@@ -1524,6 +1555,8 @@ def fetch():
         return jsonify(error="Paste a video link first."), 400
     if len(url) > 2000 or not url_is_safe(url):
         return jsonify(error="Invalid link. Paste the full link starting with http:// or https://"), 400
+    if minor_text(url):
+        return jsonify(error=MINOR_MSG), 403
     if BLOCKED and is_blocked(url):
         return jsonify(error=BLOCK_MSG), 403
     if adult_url(url) and not adult_allowed():
@@ -1659,7 +1692,13 @@ def fetch():
         if BLOCKED and str(info.get("extractor_key", "")).lower().startswith(BLOCKED_EXTRACTORS):
             drop(vid)
             return jsonify(error=BLOCK_MSG), 403
+        if minor_info(info):
+            drop(vid)
+            return jsonify(error=MINOR_MSG), 403
         return reply(vid, info, alts, site_of(url), quality, enhance=want_hd and quality in ("best", "1080", "1440", "2160"))
+    except MinorBlocked:
+        drop(vid)
+        return jsonify(error=MINOR_MSG), 403
     except AdultBlocked as ab:
         drop(vid)
         track("fetch_fail", site_of(url), "adult_asked")

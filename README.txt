@@ -244,3 +244,40 @@ NEW IN v55
 - CLIP / GIF with no marks set no longer show an error: they cut 10 s / 5 s from where the video is now. MARK IN / MARK OUT still choose the part.
 - SYSTEM tab: no more blinking / freezing (the refresh loop could stop after the tab was hidden, and the details list was redrawn every 4 s).
 - PHONE / PC DETAILS now shows only: model, processor, CPU cores, RAM, storage (phone app = the phone, Windows app = the PC).
+
+UNIVERSAL 18+ DOWNLOADER (separate Android app, NEW)
+====================================================
+The GitHub build now makes TWO apks in the release:
+  ERROR-HUB-DOWNLODER.apk            normal app, adult content blocked (as before)
+  Universal-18plus-Downloader.apk    18+ app (own icon name "18+ Downloader", installs next to the normal app)
+Run Actions > "Build apps" as usual. Nothing else to set up.
+
+18+ app:
+- Works with any link: adult sites, direct .mp4 / .m3u8 links, Terabox, social media, any page that holds a video.
+- First start: "I am 18 or older" screen. Everything runs on the phone itself (no server needed).
+- Saves to the phone: Downloads/18+ Downloader.
+- PIN lock (Settings gear > 18+ privacy), asked at every start and after the app was in the background for 30 s.
+- Panic button (round X, bottom left): the screen turns into a working calculator. Hold the number display for 1.5 s to come back.
+- Private mode (on by default): no download history is kept. Screenshots are blocked and the app is hidden in the recent-apps list.
+- ALWAYS blocked, in every edition: anything that involves minors (words and ages in the link, title, description, tags or page) and rape / incest / non-consent words.
+- On a server (Render, PC) you can get the same edition with the setting ERRORHUB_EDITION = adult (only do this for a private site).
+- Google sign-in is not set up for the 18+ app (it has its own app id), it is optional anyway.
+
+PLUS FEATURES (v60)
+===================
+- SHARE TO THE APP: in YouTube, the browser, Telegram, Chrome ... tap Share > pick this app. The link is cleaned (utm_, fbclid, igsh, si ... removed), put in the box and fetched at once. Also works as an installed web app (share_target) and with links like https://YOUR-SITE/?url=LINK
+- SMART QUALITY (Settings gear > Plus): the quality follows your network (2G/3G/data saver = lower, slow 4G = 720p).
+- PLAYER GESTURES: swipe up/down on the left = brightness, on the right = volume, swipe sideways = seek, hold = 2x speed, double-tap = 10 s.
+- ACTIVITY (SYSTEM tab): chart of the last 14 days and your top sites. Only counts, kept on this device, and nothing is counted in private mode.
+- SLEEP TIMER (Lab, under the video): the video pauses after 15 / 30 / 60 minutes.
+New files: static/plus.js, static/plus.css. Android: the share sheet entry is in AndroidManifest.xml + MainActivity.kt.
+
+AURORA (v61): new design + more features
+========================================
+- NEW DESIGN: calm moving colour mesh, glass cards, floating bottom dock (HOME / BATCH / HISTORY / PROFILE / FILES / SYSTEM) with tap ripples and a little vibration.
+- BENGALI: Settings (gear) > Look & language > বাংলা. All menus, buttons and hints switch to Bengali (the phone's language is used automatically when it is Bengali). Messages that come from the server stay English.
+- BACKGROUND STYLE: Aurora, Midnight or AMOLED (pure black, saves battery on OLED phones).
+- BACKUP / RESTORE: Settings > Backup saves your settings, theme, profile name and history as one file; Restore puts them back (also on a new phone). The PIN and sign-in are never put into the file.
+- FILES (Android app only): shows every video this app saved to your phone. PLAY opens your video player, SHARE sends the file, the cross deletes it.
+- FIXED: the small buttons in History / Batch (RE-FETCH, COPY ...) were stretched outside the screen by an old style clash.
+New files: static/aurora.css, static/aurora.js. Android: new bridge functions in MainActivity.kt (listDownloads, openDownload, shareDownload, deleteDownload).

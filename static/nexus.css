@@ -25,9 +25,9 @@ html[data-nx] .cap::before{background:var(--n2)!important;box-shadow:0 0 12px va
 .nx-modes button:hover{color:#fff}
 .nx-modes button.on{color:#fff;background:linear-gradient(135deg,var(--n1),var(--n3));box-shadow:0 8px 22px -8px var(--n1)}
 .nx-modes .nx-k{flex:0 0 auto;min-width:46px;border:1px solid rgba(255,255,255,.14);color:var(--n2)}
-body.nx-m-batch #card,body.nx-m-batch #res,body.nx-m-batch #loadcard,body.nx-m-hist #card,body.nx-m-hist #res,body.nx-m-hist #loadcard,body.nx-m-hud #card,body.nx-m-hud #res,body.nx-m-hud #loadcard,body.nx-m-prof #card,body.nx-m-prof #res,body.nx-m-prof #loadcard{display:none!important}
+body.nx-m-batch #card,body.nx-m-batch #res,body.nx-m-batch #loadcard,body.nx-m-hist #card,body.nx-m-hist #res,body.nx-m-hist #loadcard,body.nx-m-hud #card,body.nx-m-hud #res,body.nx-m-hud #loadcard,body.nx-m-prof #card,body.nx-m-prof #res,body.nx-m-prof #loadcard,body.nx-m-lib #card,body.nx-m-lib #res,body.nx-m-lib #loadcard{display:none!important}
 .nx-pane{display:none}
-body.nx-m-batch #nxBatch,body.nx-m-hist #nxHist,body.nx-m-hud #nxHud,body.nx-m-prof #nxProf{display:block;animation:rise .35s cubic-bezier(.2,.8,.2,1)}
+body.nx-m-batch #nxBatch,body.nx-m-hist #nxHist,body.nx-m-hud #nxHud,body.nx-m-prof #nxProf,body.nx-m-lib #nxLib{display:block;animation:rise .35s cubic-bezier(.2,.8,.2,1)}
 
 /* link scanner */
 .nx-scan{display:flex;align-items:center;gap:8px;min-height:26px;margin:10px 2px 0;font:700 10.5px var(--disp);letter-spacing:.16em;color:var(--mut);overflow:hidden}
@@ -46,7 +46,7 @@ body.nx-m-batch #nxBatch,body.nx-m-hist #nxHist,body.nx-m-hud #nxHud,body.nx-m-p
 .nx-btn:hover:not(:disabled){border-color:var(--n2);box-shadow:0 0 16px -4px var(--n2)}
 .nx-btn:disabled{opacity:.45;cursor:not-allowed}
 .nx-btn.pri{border-color:transparent;background:linear-gradient(135deg,var(--n1),var(--n3))}
-.nx-btn.sm{height:32px;padding:0 10px;font-size:9.5px;flex:none}
+.nx-btn.nsm{height:32px;padding:0 10px;font-size:9.5px;flex:none}
 .nx-btn.dng:hover{border-color:var(--nr);box-shadow:0 0 16px -4px var(--nr)}
 .nx-sub{margin:8px 2px 0;font-size:12px;color:#8a83b4;line-height:1.45}
 

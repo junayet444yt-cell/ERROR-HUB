@@ -1,0 +1,22 @@
+/* ===== Universal 18+ Downloader edition ===== */
+.ad-ov{position:fixed;inset:0;z-index:400;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:24px;text-align:center;background:radial-gradient(120% 90% at 50% 0%,#3a0a22 0%,#0a0310 60%,#05010a 100%);color:#fff}
+.ad-ov h2{margin:10px 0 6px;font:900 30px var(--disp);letter-spacing:.06em}
+.ad-ov p{max-width:340px;margin:6px 0 0;color:#d9b9c8;font:600 14px/1.5 var(--ui)}
+.ad-badge{width:92px;height:92px;border-radius:50%;display:grid;place-items:center;font:900 34px var(--disp);color:#fff;background:linear-gradient(135deg,#e11d48,#9f1239);box-shadow:0 0 50px -6px #e11d48,inset 0 0 0 3px rgba(255,255,255,.25)}
+.ad-btn{min-width:240px;height:52px;margin-top:22px;border:0;border-radius:16px;color:#fff;font:800 13px var(--disp);letter-spacing:.14em;background:linear-gradient(135deg,#e11d48,#9f1239);box-shadow:0 14px 34px -12px #e11d48}
+.ad-btn.ghost{margin-top:10px;background:rgba(255,255,255,.08);box-shadow:none;border:1px solid rgba(255,255,255,.18)}
+.ad-dots{display:flex;gap:12px;margin:18px 0 6px;min-height:16px}
+.ad-dots i{width:14px;height:14px;border-radius:50%;border:2px solid #fb7185}
+.ad-dots i.on{background:#fb7185}
+.ad-pad{display:grid;grid-template-columns:repeat(3,72px);gap:12px;margin-top:14px}
+.ad-pad button{height:60px;border-radius:50%;border:1px solid rgba(255,255,255,.16);background:rgba(255,255,255,.07);color:#fff;font:800 22px var(--disp)}
+.ad-pad button:active{background:rgba(225,29,72,.5)}
+.ad-err{min-height:20px;margin-top:6px;color:#fb7185;font:700 13px var(--ui)}
+#adPanic{position:fixed;left:12px;bottom:calc(14px + env(safe-area-inset-bottom,0px));z-index:70;width:44px;height:44px;border-radius:50%;border:1px solid rgba(255,255,255,.2);background:rgba(20,6,16,.9);color:#fb7185;font:900 16px var(--disp);box-shadow:0 8px 24px -8px #000}
+.ad-calc{position:fixed;inset:0;z-index:500;display:flex;flex-direction:column;background:#101010;color:#fff;font-family:system-ui,sans-serif;-webkit-user-select:none;user-select:none}
+.ad-calc .d{flex:1;display:flex;align-items:flex-end;justify-content:flex-end;padding:24px;font-size:64px;font-weight:300;word-break:break-all}
+.ad-calc .k{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;padding:14px 14px calc(18px + env(safe-area-inset-bottom,0px))}
+.ad-calc .k button{height:64px;border-radius:32px;border:0;background:#333;color:#fff;font-size:26px}
+.ad-calc .k button.o{background:#ff9f0a}.ad-calc .k button.f{background:#a5a5a5;color:#000}
+.ad-calc .h{position:absolute;top:10px;left:0;right:0;text-align:center;font-size:12px;color:#555}
+html.adult-ed .sites .ad-s{color:#fda4af;border-color:rgba(253,164,175,.4);background:rgba(244,63,94,.12)}

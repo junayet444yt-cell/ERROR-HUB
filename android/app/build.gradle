@@ -17,6 +17,16 @@ android {
         }
     }
 
+    flavorDimensions "edition"
+    productFlavors {
+        standard { dimension "edition" }                                  // ERROR HUB (adult content blocked)
+        adult {                                                            // Universal 18+ Downloader (separate app, own icon name)
+            dimension "edition"
+            applicationIdSuffix ".adult"
+            versionNameSuffix "-18plus"
+        }
+    }
+
     defaultConfig {
         applicationId "com.errorhub.downloader"
         minSdk 29

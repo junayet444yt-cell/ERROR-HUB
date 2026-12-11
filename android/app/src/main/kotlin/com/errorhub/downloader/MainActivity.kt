@@ -44,10 +44,12 @@ class MainActivity : Activity() {
     private val reqAccount = 4712
     private val reqLogin = 4713
     private val reqGoogle = 4714
+    private val adult by lazy { packageName.endsWith(".adult") }   // the separate "Universal 18+ Downloader" build
     private val prefs by lazy { getSharedPreferences("errorhub", Context.MODE_PRIVATE) }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (adult) window.setFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE, android.view.WindowManager.LayoutParams.FLAG_SECURE)   // no screenshots, hidden in the recent-apps list
         window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(0xFF08020F.toInt()))   // dark from the first frame: no white screen
         web = WebView(this)
         web.setBackgroundColor(0xFF08020F.toInt())      // the WebView itself is white by default: make it dark
@@ -55,6 +57,31 @@ class MainActivity : Activity() {
         setupWebView()
         web.loadDataWithBaseURL(null, "<html><head><meta name='color-scheme' content='dark'><meta name='viewport' content='width=device-width,initial-scale=1'><style>html,body{margin:0;height:100%;background:#08020f}body{display:flex;flex-direction:column;align-items:center;justify-content:center;color:#cfc3ff;font:600 16px sans-serif;letter-spacing:.12em}.s{width:44px;height:44px;margin-bottom:18px;border-radius:50%;border:3px solid #2a2058;border-top-color:#5cc8ff;animation:r 1s linear infinite}@keyframes r{to{transform:rotate(360deg)}}</style></head><body><div class='s'></div>LOADING…</body></html>", "text/html", "utf-8", null)
         startServer()   // no Gmail account chooser at start any more
+        handleShare(intent)
+    }
+
+    // ---- links shared to this app from the share sheet of other apps (YouTube, browser, Telegram ...) ----
+    private var pendingShare: String? = null
+    private var shareTries = 0
+
+    override fun onNewIntent(intent: Intent?) {
+        super.onNewIntent(intent)
+        handleShare(intent)
+    }
+
+    private fun handleShare(i: Intent?) {
+        if (i?.action == Intent.ACTION_SEND && i.type?.startsWith("text/") == true) {
+            val t = i.getStringExtra(Intent.EXTRA_TEXT)
+            if (!t.isNullOrBlank()) { pendingShare = t; shareTries = 0; deliverShare() }
+        }
+    }
+
+    private fun deliverShare() {
+        val t = pendingShare ?: return
+        if (shareTries++ > 60) { pendingShare = null; return }
+        web.evaluateJavascript("(window.nxShare?(window.nxShare(" + org.json.JSONObject.quote(t) + "),1):0)") { r ->
+            if (r == "1") pendingShare = null else web.postDelayed({ deliverShare() }, 800)
+        }
     }
 
     // ---- the app opens only after you pick a Google account that is on THIS phone (and, if a list is set, is on the allowed list) ----
@@ -185,6 +212,52 @@ class MainActivity : Activity() {
         }
 
         @JavascriptInterface
+        fun listDownloads(): String {
+            val arr = org.json.JSONArray()
+            try {
+                val proj = arrayOf(MediaStore.Downloads._ID, MediaStore.Downloads.DISPLAY_NAME, MediaStore.Downloads.SIZE, MediaStore.Downloads.DATE_ADDED, MediaStore.Downloads.MIME_TYPE)
+                contentResolver.query(MediaStore.Downloads.EXTERNAL_CONTENT_URI, proj, null, null, MediaStore.Downloads.DATE_ADDED + " DESC")?.use { c ->
+                    var n = 0
+                    while (c.moveToNext() && n < 200) {
+                        val mime = c.getString(4) ?: ""
+                        if (!(mime.startsWith("video/") || mime.startsWith("audio/") || mime == "image/gif")) continue
+                        arr.put(org.json.JSONObject().put("id", c.getLong(0)).put("name", c.getString(1) ?: "").put("size", c.getLong(2)).put("date", c.getLong(3)).put("mime", mime))
+                        n++
+                    }
+                }
+            } catch (e: Exception) { }
+            return arr.toString()
+        }
+
+        @JavascriptInterface
+        fun openDownload(id: Long, mime: String) {
+            runOnUiThread {
+                try {
+                    val uri = android.content.ContentUris.withAppendedId(MediaStore.Downloads.EXTERNAL_CONTENT_URI, id)
+                    startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(uri, mime).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK))
+                } catch (e: Exception) { Toast.makeText(this@MainActivity, "No app found to open this file", Toast.LENGTH_SHORT).show() }
+            }
+        }
+
+        @JavascriptInterface
+        fun shareDownload(id: Long, mime: String) {
+            runOnUiThread {
+                try {
+                    val uri = android.content.ContentUris.withAppendedId(MediaStore.Downloads.EXTERNAL_CONTENT_URI, id)
+                    val send = Intent(Intent.ACTION_SEND).setType(mime).putExtra(Intent.EXTRA_STREAM, uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    startActivity(Intent.createChooser(send, "Share").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                } catch (e: Exception) { Toast.makeText(this@MainActivity, "Could not share this file", Toast.LENGTH_SHORT).show() }
+            }
+        }
+
+        @JavascriptInterface
+        fun deleteDownload(id: Long): Boolean {
+            return try {
+                contentResolver.delete(android.content.ContentUris.withAppendedId(MediaStore.Downloads.EXTERNAL_CONTENT_URI, id), null, null) > 0
+            } catch (e: Exception) { false }
+        }
+
+        @JavascriptInterface
         fun paste(): String {
             return try {
                 val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
@@ -205,7 +278,7 @@ class MainActivity : Activity() {
                     copyAssets("static", staticDir)
                     Python.getInstance().getModule("android_main").callAttr(
                         "start", p, File(cacheDir, "vcache").absolutePath, staticDir.absolutePath, filesDir.absolutePath,
-                        applicationInfo.nativeLibraryDir)
+                        applicationInfo.nativeLibraryDir, if (adult) "adult" else "")
                     port = p
                 } catch (e: Exception) {
                     runOnUiThread { Toast.makeText(this, "Could not start: " + e.message, Toast.LENGTH_LONG).show() }
@@ -266,13 +339,13 @@ class MainActivity : Activity() {
                 val values = ContentValues().apply {
                     put(MediaStore.Downloads.DISPLAY_NAME, name)
                     put(MediaStore.Downloads.MIME_TYPE, type)
-                    put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS)
+                    put(MediaStore.Downloads.RELATIVE_PATH, if (adult) Environment.DIRECTORY_DOWNLOADS + "/18+ Downloader" else Environment.DIRECTORY_DOWNLOADS)
                 }
                 val uri = contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
                     ?: throw Exception("cannot create file")
                 runOnUiThread { Toast.makeText(this, "Saving $name …", Toast.LENGTH_SHORT).show() }
                 conn.inputStream.use { i -> contentResolver.openOutputStream(uri)!!.use { o -> i.copyTo(o) } }
-                runOnUiThread { Toast.makeText(this, "Saved in Downloads: $name", Toast.LENGTH_LONG).show() }
+                runOnUiThread { Toast.makeText(this, (if (adult) "Saved in Downloads/18+ Downloader: " else "Saved in Downloads: ") + name, Toast.LENGTH_LONG).show() }
             } catch (e: Exception) {
                 runOnUiThread { Toast.makeText(this, "Save failed: " + e.message, Toast.LENGTH_LONG).show() }
             }
