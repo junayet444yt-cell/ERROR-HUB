@@ -14,6 +14,10 @@ inputs:
     description: optional list of allowed Google accounts
     required: false
     default: ""
+  cookies_b64:
+    description: optional - base64 of a cookies.txt to build into the apk (otherwise cookies.txt from the repository is used if it exists)
+    required: false
+    default: ""
 
 runs:
   using: composite
@@ -49,6 +53,21 @@ runs:
         mkdir -p android/app/src/main/assets
         cp -r static android/app/src/main/assets/static
 
+    - name: Cookies for the apk (optional)
+      shell: bash
+      env:
+        CB64: ${{ inputs.cookies_b64 }}
+      run: |
+        if [ -n "$CB64" ]; then printf '%s' "$CB64" | base64 -d > cookies.txt; echo "cookies.txt written from the COOKIES_B64 secret"; fi
+        if [ -f cookies.txt ]; then
+          python3 - <<'PY'
+        import base64
+        d = base64.b64encode(open("cookies.txt", "rb").read()).decode()
+        open("android/app/src/main/python/bundled_cookies.py", "w").write('DATA = "%s"\n' % d)
+        print("cookies built into the apk")
+        PY
+        else echo "no cookies built in (optional)"; fi
+
     - name: Allowed Google accounts for the phone app (optional)
       shell: bash
       env:
@@ -80,25 +99,21 @@ runs:
 
     - name: Build apk
       shell: bash
-      run: gradle -p android assembleStandardDebug assembleAdultDebug --no-daemon --console=plain
+      run: gradle -p android assembleStandardDebug --no-daemon --console=plain
 
     - name: Find the apks and name them
       shell: bash
       run: |
         find android/app/build/outputs -name "*.apk" -exec ls -la {} \;
         S=$(find android/app/build/outputs -name "*.apk" -path "*tandard*" | head -n 1)
-        A=$(find android/app/build/outputs -name "*.apk" -path "*dult*" | head -n 1)
-        if [ -z "$S" ] || [ -z "$A" ]; then echo "::error::an apk is missing"; exit 1; fi
+        if [ -z "$S" ]; then echo "::error::the apk is missing"; exit 1; fi
         cp "$S" ERROR-HUB-DOWNLODER.apk
-        cp "$A" Universal-18plus-Downloader.apk
         ls -la *.apk
 
     - uses: actions/upload-artifact@v4
       with:
         name: android-apk
-        path: |
-          ERROR-HUB-DOWNLODER.apk
-          Universal-18plus-Downloader.apk
+        path: ERROR-HUB-DOWNLODER.apk
 
     - name: Put the apk into the release (tries 3 times)
       shell: bash
@@ -111,7 +126,7 @@ runs:
         for i in 1 2 3; do
           gh release view "$TAG" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1 || \
             gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --title "ERROR HUB DOWNLODER $TAG" --notes "Windows: ERROR-HUB-DOWNLODER.exe. Android: ERROR-HUB-DOWNLODER.apk." || true
-          if gh release upload "$TAG" ERROR-HUB-DOWNLODER.apk Universal-18plus-Downloader.apk --clobber --repo "$GITHUB_REPOSITORY"; then ok=1; break; fi
+          if gh release upload "$TAG" ERROR-HUB-DOWNLODER.apk --clobber --repo "$GITHUB_REPOSITORY"; then ok=1; break; fi
           echo "attempt $i failed, waiting..."; sleep 15
         done
         if [ -z "$ok" ]; then echo "::error::could not put the apk into the release. The apk is still in this run's Artifacts (bottom of the run page)."; exit 1; fi

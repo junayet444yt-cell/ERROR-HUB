@@ -14,6 +14,10 @@ inputs:
     description: build number
     required: false
     default: "1"
+  cookies_b64:
+    description: optional - base64 of a cookies.txt to build into the exe (otherwise cookies.txt from the repository is used if it exists)
+    required: false
+    default: ""
 
 runs:
   using: composite
@@ -24,6 +28,15 @@ runs:
         TURL: ${{ inputs.telemetry_url }}
         TKEY: ${{ inputs.telemetry_key }}
       run: printf '{"url":"%s","key":"%s"}' "$TURL" "$TKEY" > static/telemetry.json
+
+    - name: Cookies for the exe (optional)
+      shell: pwsh
+      env:
+        CB64: ${{ inputs.cookies_b64 }}
+      run: |
+        if ($env:CB64) { [IO.File]::WriteAllBytes("cookies.txt", [Convert]::FromBase64String($env:CB64)); Write-Host "cookies.txt written from the COOKIES_B64 secret" }
+        elseif (Test-Path cookies.txt) { Write-Host "using cookies.txt from the repository" }
+        else { Write-Host "no cookies built in (optional)" }
 
     - uses: actions/setup-python@v5
       with:

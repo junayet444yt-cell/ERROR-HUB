@@ -509,6 +509,7 @@ html.lock,html.lock body{overflow:hidden;height:100%}
 <link rel="stylesheet" href="/static/plus.css">
 <link rel="stylesheet" href="/static/aurora.css">
 <link rel="stylesheet" href="/static/studio.css">
+<style>#card>.in{background:linear-gradient(180deg,rgba(22,16,58,calc(.80*var(--ca,1))),rgba(8,6,26,calc(.90*var(--ca,1))))!important}#card{background:linear-gradient(150deg,rgba(255,255,255,calc(.26*var(--ca,1))),rgba(255,255,255,calc(.05*var(--ca,1))) 38%,rgba(124,58,237,calc(.34*var(--ca,1))) 70%,rgba(56,130,246,calc(.34*var(--ca,1))))!important}</style>
 </head>
 <body style="background:#06030d">
 <div id="splash" role="dialog" aria-label="Loading ERROR HUB">
@@ -566,8 +567,8 @@ html.lock,html.lock body{overflow:hidden;height:100%}
     <div class="qrow" id="qrow" role="radiogroup" aria-label="Video quality"><span class="qlab">QUALITY</span></div>
     <label class="qnote" id="hdrow" style="display:flex;align-items:center;gap:10px;cursor:pointer;user-select:none"><input type="checkbox" id="hdon" style="width:20px;height:20px;accent-color:#8b5cf6"><span><b>Enhance to 1080p</b> - a low-quality video is rebuilt as sharper, cleaner Full HD (takes a little longer).</span></label>
     <button class="go" id="go" type="button">Get Video</button>
+    <button class="ghost" id="gofiles" type="button" style="width:100%;margin-top:10px;padding:13px 16px;font-weight:700" title="Opens the link, follows its redirects and download buttons and saves the real file (apk, zip, pdf ...)">Find files in link (APK, ZIP, PDF…)</button>
     <div class="sites" aria-label="Supported sites"><span class="s-yt"><svg class="ic" aria-hidden="true"><use href="#i-yt"/></svg> YouTube</span><span class="s-ig"><svg class="ic" aria-hidden="true"><use href="#i-ig"/></svg> Instagram</span><span class="s-tt"><svg class="ic" aria-hidden="true"><use href="#i-tt"/></svg> TikTok</span><span class="s-fb"><svg class="ic" aria-hidden="true"><use href="#i-fb"/></svg> Facebook</span><span class="s-x"><svg class="ic" aria-hidden="true"><use href="#i-x"/></svg> X</span><span class="s-tb"><svg class="ic" aria-hidden="true"><use href="#i-tb"/></svg> Terabox</span></div>
-    <input id="file" type="file" accept="video/*,image/*,.mkv,.mov,.m4v,.3gp,.webp,.avif" hidden>
   </div></section>
   <section class="sys" id="loadcard" style="display:none" aria-live="polite"><div class="in">
     <div class="lc-top"><div class="lc-orb"><i></i><i></i></div><div class="lc-txt"><p class="lc-t" id="lct">Finding your video…</p><p class="lc-s" id="lcs">0s</p></div></div>
@@ -609,9 +610,10 @@ html.lock,html.lock body{overflow:hidden;height:100%}
 <button id="gear" type="button" aria-label="Settings" aria-expanded="false">⚙</button>
 <div id="panel" class="sys" role="dialog" aria-label="Settings"><div class="in">
   <p class="cap">Settings</p>
-  <div class="btns"><button class="pbtn main" id="bgpick" type="button">Add background</button><button class="pbtn" id="bgrm" type="button">Remove</button></div>
-  <label for="vop"><span>Background opacity</span><span id="vov">100%</span></label>
-  <input id="vop" type="range" min="10" max="100" step="5" value="100">
+  <label for="cardop"><span>Download box transparency</span><span id="cardv">0%</span></label>
+  <input id="cardop" type="range" min="0" max="100" step="5" value="0">
+  <input id="vop" type="range" min="10" max="100" step="5" value="100" hidden>
+  <span id="vov" hidden></span>
   <label for="blur"><span>Blur</span><span id="blv">0</span></label>
   <input id="blur" type="range" min="0" max="24" step="1" value="0">
   <label for="dim"><span>Darkness</span><span id="dmv">0</span></label>
@@ -707,7 +709,7 @@ function closeVideo(){
   if(window.playerReset)playerReset(false);
   $('res').style.display='none';
 }
-$('cls').onclick=()=>{closeVideo();say('');store.set('evdLast','')};
+$('cls').onclick=()=>{closeVideo();say('');store.set('evdLast','');setUrl('')};   // closing the video also clears the link box
 vid.addEventListener('error',()=>{
   if(!vid.getAttribute('src'))return;
   say("The player can't show this format. Use the Download button instead.",true);
@@ -740,7 +742,7 @@ function showRes(d){
     });
   }else if(d.tb&&d.tb.length>1){
     box.style.display='flex';
-    box.append('Other files in this Terabox link:');
+    box.append('Other files found in this link:');
     d.tb.slice(0,40).forEach(o=>{
       const b=document.createElement('button');b.type='button';
       b.textContent=o.name.slice(0,36)+' - '+(o.size/1048576).toFixed(1)+' MB';
@@ -878,14 +880,14 @@ async function checkAuth(){
   }catch(e){}
 }
 function askAdult(){return new Promise(res=>{const m=$('age');m.style.display='flex';const done=v=>{m.style.display='none';res(v)};$('ageyes').onclick=()=>done(true);$('ageno').onclick=()=>done(false)})}
-async function run(){
+async function run(mode){
   const u=cleanUrl(url.value); if(!u){say('Paste a link first',true);return}
   if(u!==url.value)setUrl(u);
-  closeVideo(); go.disabled=true; $('bar').classList.add('on'); loadShow(true);
+  closeVideo(); go.disabled=true; $('gofiles').disabled=true; $('bar').classList.add('on'); loadShow(true);
   let sec=0; const tick=()=>loadTick(sec);
   tick(); timer=setInterval(()=>{sec++;tick()},1000);
   try{
-    const send=ok=>fetch('/api/fetch',{method:'POST',headers:{'Content-Type':'application/json',...authH()},body:JSON.stringify({url:u,quality,adult_ok:ok,enhance:enhanceHD})});
+    const send=ok=>fetch('/api/fetch',{method:'POST',headers:{'Content-Type':'application/json',...authH()},body:JSON.stringify({url:u,quality,adult_ok:ok,enhance:enhanceHD,mode:mode||''})});
     const parse=async r=>{try{return await r.json()}catch(e){throw new Error(r.status===502||r.status===504?'The server is waking up or busy. Wait 30 seconds and try again.':'Server error ('+r.status+'). Try again.')}};
     let ok18=false;try{ok18=sessionStorage.getItem('age18')==='1'}catch(e){}
     let r=await send(ok18);
@@ -903,9 +905,9 @@ async function run(){
     showRes(d); say(''); remember(d);
     $('res').scrollIntoView({behavior:'smooth'});
   }catch(e){say(e.message,true)}
-  finally{clearInterval(timer);go.disabled=false;$('bar').classList.remove('on');loadShow(false)}
+  finally{clearInterval(timer);go.disabled=false;$('gofiles').disabled=false;$('bar').classList.remove('on');loadShow(false)}
 }
-go.onclick=run; url.addEventListener('keydown',e=>{if(e.key==='Enter')run()});
+go.onclick=()=>run(''); $('gofiles').onclick=()=>run('files'); url.addEventListener('keydown',e=>{if(e.key==='Enter')run('')});
 async function login(){
   const r=await fetch('/api/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({password:$('pw').value})});
   if(r.ok){$('lock').style.display='none'}else{$('lerr').textContent='Wrong password'}
@@ -1019,17 +1021,12 @@ function setBg(f){
     bgv.play().catch(()=>{bgv.muted=true;$('snd').checked=false;bgv.play().catch(()=>{})});
   }else{bgi.style.backgroundImage='url("'+bgUrl+'")';bgi.style.display='block'}
 }
-$('bgpick').onclick=()=>$('file').click();
-$('file').onchange=async e=>{
-  const f=e.target.files[0];e.target.value='';if(!f)return;
-  if(!isVideoFile(f)&&!isImageFile(f)){say('Pick a photo or a video file.',true);return}
-  setBg(f);const ok=await idb.put(f);
-  say(ok?'':'The background is on, but this browser cannot keep it after you close the page.',!ok);
-};
-$('bgrm').onclick=async()=>{clearBg();await idb.del()};
+/* Download box transparency: 0% = solid, 100% = fully see-through */
+function applyCardOp(){const v=+$('cardop').value;$('card').style.setProperty('--ca',(100-v)/100);$('cardv').textContent=v+'%';store.set('cardTr',v)}
+$('cardop').value=store.get('cardTr',0);$('cardop').oninput=applyCardOp;applyCardOp();
 $('snd').onchange=()=>{bgv.muted=!$('snd').checked;if(!bgv.muted)bgv.play().catch(()=>{})};
 bgv.addEventListener('error',()=>{if(bgv.getAttribute('src')){clearBg();say("This video format can't be used as a background. Try an MP4.",true)}});
-idb.open().then(async ok=>{if(ok){const f=await idb.get();if(f)setBg(f)}});
+idb.open().then(async ok=>{if(ok)await idb.del()});   // background photo/video option removed: drop any old saved one
 
 function panelShow(on){$('panel').style.display=on?'block':'none';$('gear').setAttribute('aria-expanded',on)}
 $('gear').onclick=()=>panelShow($('panel').style.display!=='block');

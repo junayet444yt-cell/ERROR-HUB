@@ -43,6 +43,41 @@ def _setup_qjs(native_dir, files_dir):
         return ""
 
 
+def _cookie_key(ln):
+    p = ln.split("\t")
+    return (p[0].lower().lstrip("#").replace("HttpOnly_", "").replace("httponly_", ""), p[2], p[5]) if len(p) >= 7 else None
+
+
+def _setup_cookies(files_dir):
+    """Cookies built into the apk (bundled_cookies.py, written by the build) are merged into cookies.txt.
+    Cookies saved by the in-app login (Settings > Login) are newer and win for the same cookie."""
+    try:
+        import base64, bundled_cookies
+        bundled = base64.b64decode(bundled_cookies.DATA).decode("utf-8", "ignore").splitlines()
+    except Exception:
+        return
+    dst = os.path.join(files_dir, "cookies.txt")
+    rows = {}
+    def take(lines):
+        for ln in lines:
+            ln = ln.rstrip("\r\n")
+            if (ln.startswith("#") and not ln.startswith("#HttpOnly_")) or not ln.strip():
+                continue
+            k = _cookie_key(ln)
+            if k:
+                rows[k] = ln
+    take(bundled)
+    try:
+        take(open(dst, encoding="utf-8", errors="ignore").read().splitlines())
+    except Exception:
+        pass
+    try:
+        with open(dst, "w", encoding="utf-8") as f:
+            f.write("# Netscape HTTP Cookie File\n" + "\n".join(rows.values()) + "\n")
+    except Exception:
+        pass
+
+
 def start(port, cache_dir, static_dir, files_dir, native_dir="", edition=""):
     global _started
     if _started:
@@ -54,6 +89,7 @@ def start(port, cache_dir, static_dir, files_dir, native_dir="", edition=""):
         os.environ.setdefault("SSL_CERT_FILE", certifi.where())
     except Exception:
         pass
+    _setup_cookies(files_dir)
     _setup_ffmpeg(native_dir, files_dir)
     q = _setup_qjs(native_dir, files_dir)
     if q:

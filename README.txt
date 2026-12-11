@@ -4,7 +4,21 @@ ERROR HUB DOWNLODER - public-ready version
 WHAT IT DOES
 Paste a video link -> the video appears and plays -> Download button saves it.
 Works with most sites (TikTok, Twitter/X (x.com and twitter.com links), embed players, direct .mp4/.m3u8 links ...).
-Instagram videos/reels work (add cookies, see below). Facebook, Instagram, TikTok and X work. Reddit is blocked. Adult (18+) content is always blocked (adult sites, adult words and labels, age-limited videos, sensitive posts).
+Instagram videos/reels work (add cookies, see below). Facebook, Instagram, TikTok and X work. Reddit is blocked.
+18+ : in the Windows EXE and the Android APK adult sites work with no pop-up (ONE app, no separate 18+ build). On a public web server (Render) adult links still ask 'Are you 18+?' (set ADULT_OPEN=1 to turn that off).
+Content that involves minors is refused everywhere, always.
+
+FIND FILES IN A LINK (APK, ZIP, PDF ...)
+Button 'Find files in link' under Get Video. The app opens the link, follows redirects / short links / countdown pages / 'Download' buttons /
+hidden ?url=... targets and saves the real file. If several files are found you get a list (apps first). A link that already ends in .apk/.zip/... is saved directly.
+It cannot pass captchas, paywalls or logins by itself: for those use your own cookies (below).
+
+COOKIES BUILT INTO THE APPS
+The file cookies.txt in the repository root is packed into the EXE and the APK, and used for every site (each cookie is sent only to its own site).
+WARNING: cookies are login sessions. Anybody who gets your EXE/APK can read them. Keep the GitHub repository PRIVATE and do not share the built files.
+Safer: delete cookies.txt from the repository and add it as a GitHub secret named COOKIES_B64 (base64 of the file); the build then packs it without storing it in the repo.
+Windows: a cookies.txt placed next to the exe always wins over the built-in one. Android: Settings > Login adds newer cookies on top of the built-in ones.
+
 Gear button (bottom right) > "Add background video" plays a video from your own device behind the page (not uploaded anywhere).
 Background: gear button (bottom right) = blur slider, darkness and floating embers.
 

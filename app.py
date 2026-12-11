@@ -4,7 +4,7 @@ Paste a video link -> the server fetches it -> the video plays in the page and c
 """
 import os, re, json, glob, shutil, subprocess, tempfile, time, uuid, base64, socket, secrets, hmac, hashlib, ipaddress, mimetypes, threading
 from functools import wraps
-from urllib.parse import urlparse, urljoin
+from urllib.parse import urlparse, urljoin, unquote, parse_qs
 from concurrent.futures import ThreadPoolExecutor
 
 from flask import Flask, request, jsonify, send_file, session, send_from_directory
@@ -82,6 +82,10 @@ app.config.update(SESSION_COOKIE_SAMESITE="Lax", SESSION_COOKIE_HTTPONLY=True,
                   SESSION_COOKIE_SECURE=bool(os.environ.get("RENDER")),
                   PERMANENT_SESSION_LIFETIME=60 * 60 * 24 * 30)
 
+mimetypes.add_type("application/vnd.android.package-archive", ".apk")
+mimetypes.add_type("application/octet-stream", ".xapk")
+mimetypes.add_type("application/octet-stream", ".apks")
+mimetypes.add_type("application/octet-stream", ".apkm")
 files = {}
 hits = {}
 lock = threading.Lock()
@@ -139,6 +143,9 @@ _ctx = threading.local()
 # 18+ EDITION (separate phone app "Universal 18+ Downloader"): ERRORHUB_EDITION=adult turns the adult filter off.
 # What stays on ALWAYS, also in that edition: content that involves minors is refused (MinorBlocked below).
 ADULT_EDITION = os.environ.get("ERRORHUB_EDITION", "").strip().lower() == "adult"
+# The Windows EXE and the Android APK run on YOUR OWN device, so 18+ sites work there with no pop-up and no filter.
+# A public web server (Render) keeps the filter + age pop-up unless you set ADULT_OPEN=1. Content with minors is refused EVERYWHERE.
+ADULT_OPEN = ADULT_EDITION or os.environ.get("ADULT_OPEN", "") == "1" or os.environ.get("ERRORHUB_PLATFORM", "") in ("exe", "apk")
 
 
 class MinorBlocked(BaseException):
@@ -163,7 +170,7 @@ def minor_info(info):
 
 def adult_allowed():
     """True when the person has confirmed in the pop-up that they are 18 or older (sent as adult_ok)."""
-    return ADULT_EDITION or bool(getattr(_ctx, "adult_ok", False))
+    return ADULT_OPEN or bool(getattr(_ctx, "adult_ok", False))
 ADULT_DOMAINS = (
     "pornhub.com", "xvideos.com", "xnxx.com", "xhamster.com", "redtube.com", "youporn.com", "spankbang.com", "eporner.com",
     "tube8.com", "tnaflix.com", "beeg.com", "motherless.com", "thisvid.com", "hqporner.com", "porn.com", "sex.com", "pornone.com",
@@ -227,14 +234,14 @@ def page_check(url):
     """Unknown websites have no clean metadata: read the page itself (title, description and the standard
     'RTA' adult label that adult sites are required to carry) before anything is downloaded."""
     host = (urlparse(url).hostname or "").lower()
-    if any(host == d or host.endswith("." + d) for d in _TRUSTED_HOSTS) or (adult_allowed() and not ADULT_EDITION):
+    if any(host == d or host.endswith("." + d) for d in _TRUSTED_HOSTS):
         return
     try:
         code, text = page_get(url)
     except Exception:
         return
     head = (text or "")[:300000]
-    if ADULT_EDITION:
+    if adult_allowed():   # 18+ is allowed here: only the minors check still runs
         bits = re.findall(r"<title[^>]*>([^<]{0,300})", head, re.I)
         bits += re.findall(r'<meta[^>]+(?:name|property)=["\'](?:description|keywords|og:title|og:description|twitter:title)["\'][^>]*content=["\']([^"\']{0,400})', head, re.I)
         if minor_text(" ".join(bits)):
@@ -515,6 +522,10 @@ PACKED = re.compile(r"\}\('((?:[^'\\]|\\.)*)',(\d+),(\d+),'((?:[^'\\]|\\.)*)'\.s
 MEDIA = re.compile(r"https?:(?:\\?/){2}[^\s\"'<>]+?\.(?:m3u8|mp4|webm|mov)(?:\?[^\s\"'<>]*)?", re.I)
 # player settings such as  video_url: '...'   "file":"..."   contentUrl   hlsUrl   <source src=...>
 KEYED = re.compile(r"(?:video_url|video_alt_url\d*|contentUrl|content_url|hlsUrl|hls|mp4|file|src|source|stream|url)[\"']?\s*[:=]\s*[\"']((?:function/\d+/)?https?://[^\"'\s<>]+)", re.I)
+SRC_TAG = re.compile(r"<(?:source|video)\b[^>]*?\bsrc=[\"']([^\"']+)", re.I)
+OG_VIDEO = re.compile(r"<meta[^>]+(?:property|name)=[\"'](?:og:video(?::secure_url|:url)?|twitter:player:stream)[\"'][^>]*content=[\"']([^\"']+)"
+                      r"|<meta[^>]+content=[\"']([^\"']+)[\"'][^>]+(?:property|name)=[\"']og:video(?::secure_url|:url)?[\"']", re.I)
+EMBED_KEY = re.compile(r"(?:embedUrl|embed_url|embedURL|iframe_url|player_url)[\"']?\s*[:=]\s*[\"'](https?:(?:\\?/){2}[^\"'\s<>]+)", re.I)
 BAD_EXT = (".jpg", ".jpeg", ".png", ".gif", ".webp", ".svg", ".js", ".css", ".vtt", ".srt", ".json", ".html", ".php", ".ico", ".woff", ".woff2")
 
 
@@ -542,10 +553,73 @@ def unpack(src):
     return "\n".join(out)
 
 
+_COOKIE_SITES = ("instagram.com", "twitter.com", "x.com", "youtube.com", "youtu.be", "facebook.com", "fb.watch", "reddit.com", "redd.it")
+_cj = {"k": None, "rows": []}
+
+
+def use_cookies_for(host):
+    """Same rule everywhere: the EXE/APK (your own device) use the cookie file for every site; a public server only for the login sites."""
+    host = (host or "").lower()
+    return os.path.exists(COOKIES) and (USE_COOKIES or ADULT_OPEN or any(d in host for d in _COOKIE_SITES))
+
+
+def _cookie_rows():
+    try:
+        st = os.stat(COOKIES)
+        key = (COOKIES, st.st_mtime, st.st_size)
+    except OSError:
+        return []
+    if _cj["k"] != key:
+        rows = []
+        try:
+            with open(COOKIES, encoding="utf-8", errors="ignore") as f:
+                for ln in f:
+                    ln = ln.rstrip("\r\n")
+                    if ln.startswith("#HttpOnly_"):
+                        ln = ln[10:]
+                    elif not ln.strip() or ln.startswith("#"):
+                        continue
+                    p = ln.split("\t")
+                    if len(p) >= 7:
+                        try:
+                            exp = int(p[4] or 0)
+                        except ValueError:
+                            exp = 0
+                        rows.append((p[0].lower(), p[2] or "/", p[3].upper() == "TRUE", exp, p[5], p[6]))
+        except Exception:
+            rows = []
+        _cj["k"], _cj["rows"] = key, rows
+    return _cj["rows"]
+
+
+def cookie_header(url):
+    """Cookie header for this exact address (only cookies whose domain and path match - nothing is sent to other sites)."""
+    p = urlparse(url or "")
+    host = (p.hostname or "").lower()
+    if not host or not use_cookies_for(host):
+        return ""
+    now, path, out = time.time(), p.path or "/", []
+    for dom, cpath, secure, exp, name, val in _cookie_rows():
+        d = dom.lstrip(".")
+        if not (host == d or host.endswith("." + d)):
+            continue
+        if secure and p.scheme != "https":
+            continue
+        if exp and exp < now:
+            continue
+        if not path.startswith(cpath.rstrip("/") or "/"):
+            continue
+        out.append("%s=%s" % (name, val))
+    return "; ".join(out)[:7000]
+
+
 def page_get(url, referer=None):
     h = {"User-Agent": UA, "Accept-Language": "en-US,en;q=0.9"}
     if referer:
         h["Referer"] = referer
+    ck = cookie_header(url)
+    if ck:
+        h["Cookie"] = ck
     cffi = get_cffi()
     if cffi:
         kw = {"proxies": {"http": PROXY, "https": PROXY}} if PROXY else {}
@@ -575,7 +649,7 @@ def expand(html):
 def find_media(url, referer=None, depth=0, seen=None):
     """Fallback: open the embed page like a browser and collect real video links hidden inside it."""
     seen = seen if seen is not None else set()
-    if url in seen or depth > 2:
+    if url in seen or depth > 3:
         return []
     seen.add(url)
     status, html = page_get(url, referer)
@@ -583,6 +657,10 @@ def find_media(url, referer=None, depth=0, seen=None):
         raise RuntimeError("the site blocked the server (HTTP %d)" % status)
     text = expand(html)
     found = [u for u in MEDIA.findall(text)]
+    for m in SRC_TAG.findall(html) + [a or b for a, b in OG_VIDEO.findall(html)]:
+        m = urljoin(url, m.replace("&amp;", "&"))
+        if m.startswith("http") and not urlparse(m).path.lower().endswith(BAD_EXT):
+            found.append(m)
     for rel in re.findall(r"[\"'(]([^\"'()\s]+\.(?:m3u8|mp4)(?:\?[^\"'()\s]*)?)[\"')]", text, re.I):
         if not rel.lower().startswith("http"):
             found.append(urljoin(url, rel))
@@ -595,7 +673,7 @@ def find_media(url, referer=None, depth=0, seen=None):
     found.sort(key=lambda u: 0 if ".m3u8" in u.lower() else (1 if ".mp4" in u.lower() else 2))
     if found:
         return [(u, url) for u in found[:4]]
-    for src in re.findall(r"<iframe[^>]+(?:data-src|src)=[\"']([^\"']+)", html, re.I)[:4]:
+    for src in (re.findall(r"<iframe[^>]+(?:data-src|src)=[\"']([^\"']+)", html, re.I) + [e.replace("\\/", "/") for e in EMBED_KEY.findall(text)])[:6]:
         src = urljoin(url, src)
         if src.startswith("http") and url_is_safe(src):
             try:
@@ -657,6 +735,9 @@ def download_direct(url, vid, referer="https://x.com/"):
     import urllib.request
     handlers = [urllib.request.ProxyHandler({"http": PROXY, "https": PROXY})] if PROXY else []
     h = {"User-Agent": UA, "Referer": referer}
+    ck = cookie_header(url)
+    if ck:
+        h["Cookie"] = ck
     p = urlparse(referer)
     if p.scheme and p.netloc:
         h["Origin"] = p.scheme + "://" + p.netloc
@@ -808,7 +889,7 @@ def _ydl(url, vid, headers=None, yt_clients=None, quality="1080", fmt=None):
     host = (urlparse(url).hostname or "").lower()
     if yt_clients:  # YouTube: ask through a different "app" identity (some are not blocked on server IPs)
         opts.setdefault("extractor_args", {})["youtube"] = {"player_client": yt_clients}
-    if os.path.exists(COOKIES) and (USE_COOKIES or any(d in host for d in ("instagram.com", "twitter.com", "x.com", "youtube.com", "youtu.be", "facebook.com", "fb.watch", "reddit.com", "redd.it"))):  # these sites often want a login on server IPs
+    if use_cookies_for(host):  # EXE/APK: your cookies for every site (yt-dlp only sends each cookie to its own site); server: login sites only
         opts["cookiefile"] = COOKIES
     if os.environ.get("QJS_PATH"):  # phone: no deno, use the bundled QuickJS to solve YouTube's JavaScript puzzle
         opts["js_runtimes"] = {"quickjs": {"path": os.environ["QJS_PATH"]}}
@@ -1158,6 +1239,11 @@ def terabox_short(url):
 
 def _tb_cookie():
     c = os.environ.get("TERABOX_COOKIE", "").strip()
+    if not c and os.path.exists(COOKIES):   # no terabox.txt / setting: take the "ndus" login cookie from cookies.txt
+        for dom, _p, _s, exp, name, val in _cookie_rows():
+            if name == "ndus" and "terabox" in dom and (not exp or exp > time.time()):
+                c = val
+                break
     return ("ndus=" + c) if c and "=" not in c else c
 
 
@@ -1387,6 +1473,27 @@ def terabox_pick():
         return jsonify(error="Please sign in first.", auth_required=True), 403
     body = request.get_json(silent=True) or {}
     item = files.get(str(body.get("id") or ""))
+    if item and item.get("fh_list"):   # one of the other files found behind a link
+        try:
+            cands, n = item["fh_list"], int(body.get("n"))
+            cands[n]
+        except Exception:
+            return jsonify(error="That choice expired. Paste the link again."), 400
+        if not rate_ok("fetch"):
+            return jsonify(error="Too many requests. Please wait a few minutes and try again."), 429
+        if cache_full():
+            return jsonify(error="Server storage is full right now. Try again in a few minutes."), 503
+        if not slots.acquire(blocking=False):
+            return jsonify(error="Server is busy with other downloads. Try again in a minute."), 503
+        try:
+            vid = uuid.uuid4().hex[:12]
+            try:
+                return _fh_serve(vid, cands, n, item.get("fh_url", ""), item.get("host", ""))
+            except Exception as e:
+                drop(vid)
+                return jsonify(error="Could not download that file: " + re.sub(r"\s+", " ", str(e))[:200]), 400
+        finally:
+            slots.release()
     try:
         share, flist, url, n = item["tb_share"], item["tb_list"], item["tb_url"], int(body.get("n"))
         flist[n]
@@ -1407,6 +1514,275 @@ def terabox_pick():
             return jsonify(error="Could not download from Terabox: " + re.sub(r"\s+", " ", str(e).replace("ERROR: ", ""))[:200]), 400
     finally:
         slots.release()
+
+
+
+# ---------- FILE HUNT: open a link / download page, follow its redirects and "gate" pages, find the real file (apk, zip ...) ----------
+# Works through ordinary redirects, short links, meta-refresh / JavaScript redirects, targets hidden in ?url=... (also base64),
+# and pages that only list a "Download" button. It does NOT solve captchas, logins, paywalls or DRM: those need your own cookies.
+FILE_EXT = ("apk", "xapk", "apks", "apkm", "aab", "obb", "zip", "rar", "7z", "tar", "gz", "tgz", "exe", "msi", "dmg", "iso", "ipa", "deb",
+            "pdf", "epub", "mobi", "doc", "docx", "xls", "xlsx", "ppt", "pptx", "mp3", "flac", "wav", "m4a")
+DIRECT_FILE_EXT = tuple(e for e in FILE_EXT if e not in ("mp3", "flac", "wav", "m4a"))
+FILE_PRIORITY = {"apk": 0, "xapk": 0, "apks": 0, "apkm": 0, "aab": 1, "obb": 2, "zip": 3, "rar": 3, "7z": 3, "exe": 3, "msi": 3, "ipa": 3, "dmg": 3, "iso": 4}
+GATE_WORDS = re.compile(r"download|/dl[/?._-]|[?&]dl=|get[-_]?(?:file|link|app|apk)|/go[/?]|/out[/?]|redirect|/link/|/file/|/files/|/mirror|/server|install|continue|unlock|click|attachment|fetch|/s/|/d/", re.I)
+GATE_TEXT = re.compile(r"download|get\s*(?:the\s*)?(?:apk|app|file|link)|install|continue|click here|free|mirror|direct link|go to link", re.I)
+ASSET_EXT = (".jpg", ".jpeg", ".png", ".gif", ".webp", ".svg", ".css", ".js", ".ico", ".woff", ".woff2", ".ttf", ".map", ".vtt", ".srt")
+
+
+def file_ext_of(u):
+    m = re.search(r"\.([A-Za-z0-9]{1,5})$", unquote(urlparse(u or "").path))
+    return m.group(1).lower() if m else ""
+
+
+def is_file_url(u):
+    if file_ext_of(u) in FILE_EXT:
+        return True
+    try:
+        return any(re.search(r"\.(?:%s)$" % "|".join(FILE_EXT), v, re.I) for vs in parse_qs(urlparse(u).query).values() for v in vs)
+    except Exception:
+        return False
+
+
+def _hidden_targets(u):
+    """Links that hide the real target inside a parameter: ?url=https%3A%2F%2F...  or  ?u=aHR0cHM6Ly9...  (base64)."""
+    out = []
+    try:
+        q = parse_qs(urlparse(u).query)
+    except Exception:
+        return out
+    for vs in q.values():
+        for v in vs:
+            v = v.strip()
+            if re.match(r"^https?://", v, re.I):
+                out.append(v)
+            elif re.fullmatch(r"[A-Za-z0-9_\-+/=]{16,}", v):
+                try:
+                    d = base64.b64decode(v.replace("-", "+").replace("_", "/") + "=" * (-len(v) % 4)).decode("utf-8", "ignore").strip()
+                    if re.match(r"^https?://[^\s]+$", d, re.I):
+                        out.append(d)
+                except Exception:
+                    pass
+    return out
+
+
+def _name_from(cd, url):
+    m = re.search(r"filename\*\s*=\s*[^']*'[^']*'([^;]+)", cd or "", re.I)
+    n = ""
+    if m:
+        n = unquote(m.group(1).strip().strip('"'))
+    else:
+        m = re.search(r'filename\s*=\s*"?([^";]+)"?', cd or "", re.I)
+        if m:
+            n = unquote(m.group(1).strip())
+    if not n:
+        n = unquote(urlparse(url).path.rsplit("/", 1)[-1])
+        if not file_ext_of("/" + n):
+            for vs in parse_qs(urlparse(url).query).values():
+                for v in vs:
+                    if re.search(r"\.[A-Za-z0-9]{2,5}$", v) and "/" not in v:
+                        n = v
+    n = re.sub(r'[\\/:*?"<>|\x00-\x1f]+', "_", n).strip(" .")[:120]
+    return n or "file"
+
+
+def _open_follow(url, referer=None, hops=8):
+    """GET with the redirects followed by hand: every hop is checked and gets only its own site's cookies."""
+    import urllib.request, urllib.error
+
+    class _NoRedirect(urllib.request.HTTPRedirectHandler):
+        def redirect_request(self, *a, **k):
+            return None
+    handlers = [_NoRedirect()] + ([urllib.request.ProxyHandler({"http": PROXY, "https": PROXY})] if PROXY else [])
+    op = urllib.request.build_opener(*handlers)
+    cur = url
+    for _ in range(hops):
+        if not url_is_safe(cur):
+            raise RuntimeError("blocked link")
+        h = {"User-Agent": UA, "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8", "Accept-Language": "en-US,en;q=0.9"}
+        if referer:
+            h["Referer"] = referer
+        ck = cookie_header(cur)
+        if ck:
+            h["Cookie"] = ck
+        try:
+            return cur, op.open(urllib.request.Request(cur, headers=h), timeout=30)
+        except urllib.error.HTTPError as e:
+            loc = e.headers.get("Location") if e.headers else None
+            if e.code in (301, 302, 303, 307, 308) and loc:
+                referer, cur = cur, urljoin(cur, loc)
+                continue
+            raise
+    raise RuntimeError("too many redirects")
+
+
+def fetch_any(u, ref=None):
+    """('file', final_url, {name,size,ctype}) when the link is a real file, or ('page', final_url, html_text)."""
+    final, r = _open_follow(u, ref)
+    try:
+        ct = (r.headers.get_content_type() or "").lower()
+        cd = r.headers.get("Content-Disposition") or ""
+        try:
+            size = int(r.headers.get("Content-Length") or 0)
+        except ValueError:
+            size = 0
+        textual = ct.startswith("text/") or ct in ("application/xhtml+xml", "application/json", "application/javascript", "application/xml")
+        if "attachment" in cd.lower() or re.search(r"filename", cd, re.I) or not textual:
+            return "file", final, {"name": _name_from(cd, final), "size": size, "ctype": ct}
+        raw = r.read(1500000)
+        return "page", final, raw.decode(r.headers.get_content_charset() or "utf-8", "ignore")
+    finally:
+        try:
+            r.close()
+        except Exception:
+            pass
+
+
+def _page_links(html, base):
+    """(file links, gate links, redirects) found in a page, in the order they appear."""
+    text = expand(html)
+    files_, gates, redirs = [], [], []
+
+    def good(u):
+        return u and len(u) < 1500 and u.startswith("http") and not urlparse(u).path.lower().endswith(ASSET_EXT)
+
+    def add(lst, u):
+        if good(u) and u not in lst:
+            lst.append(u)
+    for m in re.finditer(r'<meta[^>]+http-equiv=["\']?refresh["\']?[^>]*content=["\'][^"\']*?url=\s*([^"\'>\s]+)', html, re.I):
+        add(redirs, urljoin(base, m.group(1).replace("&amp;", "&")))
+    for m in re.finditer(r'(?:(?:top\.|window\.|document\.)?location(?:\.href)?\s*=|location\.(?:replace|assign)\(|window\.open\()\s*["\']([^"\']+)["\']', text):
+        add(redirs, urljoin(base, m.group(1)))
+    anchors = []
+    for m in re.finditer(r'<a\b[^>]*?href=["\']([^"\']+)["\'][^>]*>(.{0,300}?)</a>', text, re.I | re.S):
+        label = re.sub(r"<[^>]+>", " ", m.group(2))
+        anchors.append((urljoin(base, m.group(1).replace("&amp;", "&").strip()), label))
+    raw = re.findall(r'(?:href|src|data-href|data-url|data-link|data-download|data-file|data-src|action)\s*=\s*["\']([^"\']+)["\']', text, re.I)
+    raw += re.findall(r'https?://[^\s"\'<>\\)]+', text)
+    raw += re.findall(r'["\'](/[A-Za-z0-9_\-./%]+\.(?:' + "|".join(FILE_EXT) + r')(?:\?[^"\']*)?)["\']', text, re.I)
+    for r_ in raw:
+        r_ = r_.strip().replace("&amp;", "&")
+        if not r_ or r_.startswith(("#", "javascript:", "mailto:", "data:", "tel:")):
+            continue
+        u = urljoin(base, r_)
+        for t in [u] + _hidden_targets(u):
+            if is_file_url(t):
+                add(files_, t)
+            elif GATE_WORDS.search(t):
+                add(gates, t)
+    for u, label in anchors:                  # a button that says "Download" but links to a generic address
+        for t in [u] + _hidden_targets(u):
+            if is_file_url(t):
+                add(files_, t)
+            elif GATE_TEXT.search(label):
+                add(gates, t)
+    return files_, gates, redirs
+
+
+def hunt_files(url, ref=None, max_pages=14, seconds=45, want=8):
+    """Returns [(file_url, referer, name, size)] best first (apps first), or []."""
+    t0 = time.time()
+    queue = [(url, ref, 0, "page")]
+    seen, found, pages = set(), [], 0
+    while queue and pages < max_pages and time.time() - t0 < seconds and len(found) < want:
+        cur, rf, depth, _kind = queue.pop(0)
+        key = cur.split("#")[0]
+        if key in seen or not url_is_safe(cur) or (BLOCKED and is_blocked(cur)):
+            continue
+        seen.add(key)
+        try:
+            kind, final, data = fetch_any(cur, rf)
+        except Exception:
+            try:   # the site refuses plain requests (Cloudflare etc.): read the page like a real Chrome browser
+                st, html = page_get(cur, rf)
+                if st >= 400 or not html:
+                    continue
+                kind, final, data = "page", cur, html
+            except Exception:
+                continue
+        pages += 1
+        if kind == "file":
+            if minor_text(data["name"]) or minor_text(final):
+                raise MinorBlocked("file")
+            if not (data["ctype"].startswith(("image/", "font/")) and not is_file_url(final)):
+                if all(final != f[0] for f in found):
+                    found.append((final, rf or url, data["name"], data["size"]))
+            continue
+        if not data:
+            continue
+        m = re.search(r"<title[^>]*>([^<]{0,300})", data, re.I)
+        if m and minor_text(m.group(1)):
+            raise MinorBlocked("page title")
+        fl, gates, redirs = _page_links(data, final)
+        if depth >= 3:
+            gates, redirs = [], []
+        nxt_files = [(u, final, depth + 1, "file") for u in fl[:12]]
+        nxt_gates = [(u, final, depth + 1, "gate") for u in (redirs[:3] + gates[:6])]
+        queue = nxt_files + [q for q in queue if q[3] == "file"] + [q for q in queue if q[3] != "file"] + nxt_gates
+        if found:   # files are already found: only keep probing file links, skip further gate pages
+            queue = [q for q in queue if q[3] == "file"]
+    order = sorted(enumerate(found), key=lambda iv: (FILE_PRIORITY.get(file_ext_of("/" + iv[1][2]), 5), iv[0]))
+    return [f for _, f in order]
+
+
+def download_any(url, vid, name, referer):
+    """Saves any file to the cache (redirects checked by hand, the site's own cookies only)."""
+    final, r = _open_follow(url, referer)
+    try:
+        ct = (r.headers.get_content_type() or "").lower()
+        cd = r.headers.get("Content-Disposition") or ""
+        if ct in ("text/html", "application/xhtml+xml", "application/json") and "attachment" not in cd.lower():
+            raise RuntimeError("the link gave a web page instead of the file (login, captcha or an expired link)")
+        limit = MAX_MB * 1024 * 1024
+        try:
+            if int(r.headers.get("Content-Length") or 0) > limit:
+                raise RuntimeError("file is bigger than the %d MB limit" % MAX_MB)
+        except ValueError:
+            pass
+        ext = os.path.splitext(name)[1].lstrip(".").lower()
+        ext = ext if re.fullmatch(r"[a-z0-9]{1,8}", ext) else "bin"
+        path, total = os.path.join(CACHE, vid + "." + ext), 0
+        try:
+            with open(path, "wb") as fh:
+                while True:
+                    chunk = r.read(512 * 1024)
+                    if not chunk:
+                        break
+                    total += len(chunk)
+                    if total > limit:
+                        raise RuntimeError("file is bigger than the %d MB limit" % MAX_MB)
+                    fh.write(chunk)
+        except Exception:
+            if os.path.exists(path):
+                os.remove(path)
+            raise
+        if total == 0:
+            os.remove(path)
+            raise RuntimeError("the site sent an empty file")
+        return path
+    finally:
+        try:
+            r.close()
+        except Exception:
+            pass
+
+
+def _fh_serve(vid, cands, n, page_url, host):
+    u, ref, name, _size = cands[n]
+    download_any(u, vid, name, ref)
+    stem = name.rsplit(".", 1)[0] if "." in name else name
+    info = {"title": stem, "thumbnail": None, "duration": None, "extractor_key": "File", "webpage_url": page_url}
+    path = max(glob.glob(os.path.join(CACHE, vid + ".*")), key=os.path.getsize)
+    ext = os.path.splitext(path)[1].lstrip(".").lower()
+    pub = {"tb": [{"n": i, "name": c[2][:80], "size": c[3] or 0} for i, c in enumerate(cands)] if len(cands) > 1 else [],
+           "isfile": ext not in TB_VIDEO_EXT and ext not in ("mp3", "m4a", "opus", "ogg", "wav")}
+    return reply(vid, info, [], host, "", enhance=False, extra=pub, private={"fh_list": cands, "fh_url": page_url})
+
+
+def files_fetch(url, vid, ref=None):
+    cands = hunt_files(url, ref)
+    if not cands:
+        return None
+    return _fh_serve(vid, cands, 0, url, site_of(url))
 
 
 @app.route("/api/alt", methods=["POST"])
@@ -1591,6 +1967,20 @@ def fetch():
         vid = uuid.uuid4().hex[:12]
         if is_terabox(url):   # Terabox share link: any file type, no yt-dlp involved
             return terabox_fetch(url, vid)
+        file_mode = str(body.get("mode") or "") == "files"
+        file_tried = False
+        if file_mode or file_ext_of(url) in DIRECT_FILE_EXT:   # "Find files" button, or the link itself is an apk / zip / pdf ...
+            file_tried = True
+            try:
+                resp = files_fetch(url, vid, ref_in or None)
+            except Exception as e:
+                drop(vid)
+                return jsonify(error="Could not get the file: " + re.sub(r"\s+", " ", str(e).replace("ERROR: ", ""))[:200]), 400
+            if resp is not None:
+                return resp
+            drop(vid)
+            if file_mode:
+                return jsonify(error="No downloadable file was found behind this link. Some pages need a captcha, a login or a countdown that only a person can pass: open it once in the browser, or put your own cookies.txt next to the app."), 404
         info, err, alts = None, None, []
         if is_x(url) and not os.path.exists(COOKIES):  # no login cookies: the lookup services are the best first try
             try:
@@ -1662,6 +2052,15 @@ def fetch():
                             info = run_ydl(url, vid, {"Referer": ref_in} if ref_in else None, quality)  # keep the first result
             except Exception:
                 pass
+        if info is None and not file_tried and not any(urlparse(url).hostname and (urlparse(url).hostname.lower() == d or urlparse(url).hostname.lower().endswith("." + d)) for d in _TRUSTED_HOSTS):
+            try:   # no video on the page: maybe the page hides a file (apk, zip ...) behind its download button
+                drop(vid)
+                resp = files_fetch(url, vid, ref_in or None)
+                if resp is not None:
+                    return resp
+            except Exception:
+                pass
+            drop(vid)
         if info is None:
             drop(vid)
             msg = str(err or "no video found on this page").replace("ERROR: ", "")
@@ -1736,7 +2135,8 @@ def media(vid):
     if request.args.get("dl") == "1" and (not rng or rng.startswith("bytes=0-")):
         track("download", item.get("host", ""))
     ext = os.path.splitext(item["path"])[1]
-    r = send_file(item["path"], mimetype=mimetypes.guess_type(item["path"])[0] or "video/mp4", conditional=True)
+    _ext = os.path.splitext(item["path"])[1].lstrip(".").lower()
+    r = send_file(item["path"], mimetype=mimetypes.guess_type(item["path"])[0] or ("video/mp4" if _ext in ("mp4", "m4v", "mov", "ts", "") else "application/octet-stream"), conditional=True)
     if request.args.get("dl") == "1":
         r.headers["Content-Disposition"] = download_header(item["title"], ext)
     return r

@@ -5,6 +5,8 @@ from PyInstaller.utils.hooks import collect_all
 
 ROOT = os.getcwd()
 datas = [(os.path.join(ROOT, "static"), "static")]
+if os.path.exists(os.path.join(ROOT, "cookies.txt")):   # login cookies built into the exe (see README: keep the repository PRIVATE)
+    datas.append((os.path.join(ROOT, "cookies.txt"), "."))
 binaries = []
 hidden = []
 for exe in ("ffmpeg.exe", "ffprobe.exe", "deno.exe"):

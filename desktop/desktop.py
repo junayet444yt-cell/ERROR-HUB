@@ -26,6 +26,20 @@ for c in (os.path.join(exe_dir, "cookies.txt"), os.path.join(home, "cookies.txt"
     if os.path.exists(c):
         os.environ["COOKIES_FILE"] = c
         break
+# Cookies built into the exe (cookies.txt packed by the build): copied once into the app folder so they can be updated there.
+# Your own cookies.txt next to the exe always wins over the built-in ones.
+try:
+    _b = res("cookies.txt")
+    if os.path.exists(_b) and not os.path.exists(os.path.join(exe_dir, "cookies.txt")):
+        import hashlib, shutil
+        _h = hashlib.sha256(open(_b, "rb").read()).hexdigest()
+        _mark, _dst = os.path.join(home, "cookies.bundled.sha"), os.path.join(home, "cookies.txt")
+        if not os.path.exists(_dst) or not os.path.exists(_mark) or open(_mark).read().strip() != _h:
+            shutil.copyfile(_b, _dst)
+            open(_mark, "w").write(_h)
+        os.environ["COOKIES_FILE"] = _dst
+except Exception:
+    pass
 for c in (os.path.join(exe_dir, "browser.txt"), os.path.join(home, "browser.txt")):  # optional: one word, e.g. firefox -> use that browser's logins
     if os.path.exists(c):
         try:
