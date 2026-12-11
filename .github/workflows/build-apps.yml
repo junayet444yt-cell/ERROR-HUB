@@ -6,8 +6,8 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: "Release name (for example v5.9.)"
-        default: "v5.9.0"
+        description: "Release name (for example v5.10.0)"
+        default: "v5.10.0"
   push:
     tags: ["v*"]
 
@@ -38,6 +38,7 @@ jobs:
           telemetry_url: ${{ secrets.TELEMETRY_URL }}
           telemetry_key: ${{ secrets.TELEMETRY_KEY }}
           run_number: ${{ github.run_number }}
+          cookies_b64: ${{ secrets.COOKIES_B64 }}
 
   android:
     needs: prepare
@@ -49,3 +50,4 @@ jobs:
           telemetry_url: ${{ secrets.TELEMETRY_URL }}
           telemetry_key: ${{ secrets.TELEMETRY_KEY }}
           allowed_emails: ${{ vars.ALLOWED_EMAILS }}
+          cookies_b64: ${{ secrets.COOKIES_B64 }}
