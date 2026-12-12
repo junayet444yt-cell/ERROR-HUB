@@ -30,7 +30,7 @@ ERROR HUB - V65 FIXES (on top of V64, nothing removed)
 * ANDROID: AndroidBridge.exit() was missing (LEAVE button of the 18+ screen); added.
 * PC GOOGLE SIGN-IN: Google only accepts the exact addresses listed in Google Cloud > Credentials > your Web client > Authorized JavaScript origins.
   Add ALL of these:  http://localhost:47821  http://localhost:47822  http://localhost:47823  http://localhost:47824  http://localhost:47825  http://localhost:47826  http://localhost:47827  http://localhost:47828
-  (use localhost, NOT 127.0.0.1) and your site address https://YOUR-APP.onrender.com . Changes can take a few minutes to start working.
+  (use localhost, NOT 127.0.0.1) and your site address your own site address (only if you ever host it) . Changes can take a few minutes to start working.
   Until then the e-mail code login works on PC (needs the Worker, see admin-worker/EMAIL-SETUP.txt).
 
 ERROR HUB DOWNLODER - public-ready version
@@ -40,7 +40,7 @@ WHAT IT DOES
 Paste a video link -> the video appears and plays -> Download button saves it.
 Works with most sites (TikTok, Twitter/X (x.com and twitter.com links), embed players, direct .mp4/.m3u8 links ...).
 Instagram videos/reels work (add cookies, see below). Facebook, Instagram, TikTok and X work. Reddit is blocked.
-18+ : in the Windows EXE and the Android APK adult sites work with no pop-up (ONE app, no separate 18+ build). On a public web server (Render) adult links still ask 'Are you 18+?' (set ADULT_OPEN=1 to turn that off).
+18+ : in the Windows EXE and the Android APK adult sites work with no pop-up (ONE app, no separate 18+ build). On a public web server adult links still ask 'Are you 18+?' (set ADULT_OPEN=1 to turn that off).
 Content that involves minors is refused everywhere, always.
 
 FIND FILES IN A LINK (APK, ZIP, PDF ...)
@@ -63,24 +63,20 @@ NEW: FUTURISTIC DOWNLOAD + VIDEO STUDIO
 - FULL INFO: website, uploader, date, views, likes, comments, description, tags, resolution, fps, codecs, bitrates, file size. Copy it or export it as JSON.
 - Needs ffmpeg on the server (the Dockerfile already installs it).
 
-DEPLOY ON RENDER
-1. Upload ALL files of this folder to your GitHub repo (Dockerfile must be at the top level).
-2. Render > New > Web Service > pick the repo > Runtime: Docker > Deploy.
-3. PUBLIC site : do nothing more.
-   PRIVATE site: Environment > add ACCESS_PASSWORD = your password.
-4. Open the Render link. Test with one video link.
+HOW THIS PROJECT IS USED
+Push this folder to GitHub, run the workflow (.github/workflows/build-apps.yml) and download the Windows EXE and the Android APK. Nothing is hosted on a server.
 
 GOOGLE LOGIN (Sign in with Google) - NEW
 The Client ID is already built into app.py (env GOOGLE_CLIENT_ID overrides it). You only need step 2 below (add your site address in Google Cloud) and SECRET_KEY.
 1. console.cloud.google.com > APIs & Services > Credentials > Create credentials > OAuth client ID > Web application.
-2. Authorized JavaScript origins: add your site address, e.g. https://YOUR-APP.onrender.com (and http://localhost:10000 for testing).
-3. Copy the Client ID and add it on Render > Environment:  GOOGLE_CLIENT_ID = xxxx.apps.googleusercontent.com
+2. Authorized JavaScript origins: add your site address, e.g. your own site address (only if you ever host it) (and http://localhost:10000 for testing).
+3. Copy the Client ID and add it on environment variables:  GOOGLE_CLIENT_ID = xxxx.apps.googleusercontent.com
 4. Also set SECRET_KEY (any long random text) so people stay signed in after the server restarts.
 5. Redeploy. The sign-in window now shows the Google button. Google login is optional (it fills the Profile); only the e-mail Worker makes sign-in compulsory.
    Profile tab (PROFILE in the mode bar): name, picture, stats, default quality, export data, sign out.
    Note: Google blocks its login inside the Android WebView app; use the website in Chrome, or the e-mail code login there.
 
-SETTINGS (Render > Environment, all optional)
+SETTINGS (environment variables, all optional)
 ACCESS_PASSWORD  password (empty = public)
 MAX_MB           biggest video in MB, default 2048 (2 GB)
 MAX_MINUTES      longest video in minutes, default 300
@@ -96,7 +92,7 @@ BLOCKED_SITES   comma list of ADDITIONAL blocked sites (Reddit and adult sites a
 COOKIES_B64      Instagram login cookies (base64 of cookies.txt) - or upload cookies.txt
 TERABOX_COOKIE  Optional private TeraBox session cookie ('ndus') for a self-hosted/private server when TeraBox explicitly requires it. Never publish or commit this value. Android: Settings > Login > TeraBox opens the official TeraBox sign-in page and stores its session on that phone. Windows EXE: use a private terabox.txt beside the EXE only on your own device.
 TeraBox sign-in is separate from ERROR HUB / Google sign-in. The Android in-app TeraBox button opens the official TeraBox site and stores the authorized session locally on that phone; it never collects Gmail credentials. A TeraBox account, region, share permission, quota, or server-IP restriction can still prevent a download. Do not bypass DRM, private-share permissions, CAPTCHA or access controls.
-KEEPALIVE_URL    only if not on Render; Render fills it automatically
+KEEPALIVE_URL    optional, only for a hosted web server
 USE_COOKIES      set to 1 to use cookies.txt (do NOT use your personal cookies on a public site)
 
 IF A SITE SAYS "403"
@@ -108,14 +104,12 @@ pip install -r requirements.txt   (also install ffmpeg)
 python app.py    ->  open http://localhost:10000
 
 PUBLIC SITE ADVICE
-- Free Render sleeps when unused and has little RAM/disk; keep the limits low.
 - You are responsible for what people download through your server. Keep the footer notice,
   set CONTACT_EMAIL, and remove complaints quickly.
 - Update yt-dlp now and then (redeploy rebuilds it) because sites change often.
 
 KEEP THE SERVER AWAKE 24 HOURS
 The app pings itself every 4 minutes. For a stronger guarantee make a free monitor on uptimerobot.com
-that opens https://YOUR-APP.onrender.com/health every 5 minutes. (Free Render has 750 hours a month = enough for one app.)
 
 INSTALL AS AN APP
 Open your site in Chrome (phone or PC). Use the Chrome menu > Install app / Add to Home screen. It then opens like a normal app with its own icon.
@@ -127,10 +121,10 @@ X (TWITTER) VIDEOS
 For x.com / twitter.com links the app first asks FxTwitter, then VxTwitter (no login needed), then yt-dlp. These are third-party services: the tweet link is sent to them and they can change or stop working. If cookies.txt / COOKIES_B64 is present, yt-dlp is tried first and the services second. 18+ posts may still need your own cookies.
 
 YOUTUBE / FACEBOOK
-Both are allowed now. YouTube needs a JavaScript runtime (the "deno" package in requirements.txt). YouTube often refuses data-centre servers like Render ("confirm you are not a bot"): then add your cookies (COOKIES_B64) or a proxy (PROXY_URL), or run the app on your own PC/home internet. Facebook: public videos work, private ones need cookies. In Render > Environment, delete BLOCKED_SITES if it is still set there.
+Both are allowed now. YouTube needs a JavaScript runtime (the "deno" package in requirements.txt). YouTube often refuses data-centre servers ("confirm you are not a bot"): then add your cookies (COOKIES_B64) or a proxy (PROXY_URL), or run the app on your own PC/home internet. Facebook: public videos work, private ones need cookies. In environment variables, delete BLOCKED_SITES if it is still set there.
 
 ==========================================================
-GITHUB-ONLY: WINDOWS .EXE AND ANDROID .APK (no Render needed)
+GITHUB-ONLY: WINDOWS .EXE AND ANDROID .APK
 ==========================================================
 1. Upload ALL files of this folder to your GitHub repository (including the hidden folder ".github").
    If ".github" is not accepted by the upload page: GitHub > Add file > Create new file, type the name
@@ -162,7 +156,7 @@ Folder admin-worker/ is a tiny free Cloudflare Worker + D1 database. It is NOT p
 6. GitHub repo > Settings > Secrets and variables > Actions > New repository secret:
      TELEMETRY_URL = https://YOUR-WORKER.workers.dev      TELEMETRY_KEY = the same text as INGEST_KEY
 7. Run "Build apps" again. The new exe/apk report anonymous counts (random id, site name, no links, no IP).
-On Render/web set the environment variables TELEMETRY_URL and TELEMETRY_KEY instead.
+On a web server set the environment variables TELEMETRY_URL and TELEMETRY_KEY instead.
 Opt-out for a user: environment variable NO_TELEMETRY=1, or an empty file named no-telemetry in the app data folder
 (Windows: %LOCALAPPDATA%\ERROR-HUB-DOWNLODER).
 
@@ -265,8 +259,8 @@ NEW IN v53
 ==========================================================
 ENHANCE TO 1080p: a tick box under "Quality" (on by default). If the downloaded video is lower than 1080p, the server re-renders it
   as Full HD (Lanczos upscale + gentle de-noise + sharpening, ffmpeg). Vertical clips become 1080x1920. It makes the picture bigger and
-  cleaner; it is NOT a real AI model (that cannot run on free Render or a phone). Longest video enhanced: ENHANCE_MAX_MIN (default 30).
-  Needs ffmpeg (Render and the Windows EXE have it; the Android app only if its ffmpeg is OK, otherwise the video is kept as it is).
+  cleaner; it is NOT a real AI model (that cannot run on a phone). Longest video enhanced: ENHANCE_MAX_MIN (default 30).
+  Needs ffmpeg (the Windows EXE has it; the Android app only if its ffmpeg is OK, otherwise the video is kept as it is).
 UNLIMITED STORAGE: MAX_CACHE_MB now defaults to 0 = no limit. The app only stops when the real disk has less than MIN_FREE_MB (300) free.
   Videos still expire after KEEP_MINUTES to keep the disk from filling.
 NO WHITE SCREEN: dark first frame in the Android app (WebView + window), in the Windows start screen and in the web page; the opening
@@ -309,7 +303,7 @@ Run Actions > "Build apps" as usual. Nothing else to set up.
 - (The round X panic button and its calculator screen were removed in V66.)
 - Private mode (on by default): no download history is kept. Screenshots are blocked and the app is hidden in the recent-apps list.
 - ALWAYS blocked, in every edition: anything that involves minors (words and ages in the link, title, description, tags or page) and rape / incest / non-consent words.
-- On a server (Render, PC) you can get the same edition with the setting ERRORHUB_EDITION = adult (only do this for a private site).
+- On a server or PC you can get the same edition with the setting ERRORHUB_EDITION = adult (only do this for a private site).
 - Google sign-in is not set up for the 18+ app (it has its own app id), it is optional anyway.
 
 PLUS FEATURES (v60)
@@ -338,3 +332,8 @@ ERROR HUB - V68 CHANGES (on top of V67)
   TikTok -> SnapTik, TeraBox -> TeraBoxDownloaders, YouTube -> SSYouTube). It opens the site's page, fills its own form, reads the answer and saves the first real video file.
   Best effort only: these are other people's websites (tokens, captchas, layout changes can stop it). 18+ links are never sent to them. RELAY_FALLBACK=0 turns it off.
 * Minor-content blocking, the 18+ confirmation and sign-in rules are unchanged.
+* REMOVED everything for Render: render.yaml, Dockerfile, .dockerignore, start.sh and the Render texts. The project is GitHub-only (APK + EXE build).
+* X / Twitter: now takes EVERY video and gif of a post (and of a quoted post), also /i/web/status/ and /i/status/ links, and HLS videos (amplify_video .m3u8, separate picture + sound) through yt-dlp/ffmpeg. The other videos of the post show up as "other videos found" to pick.
+* 18+: about 60 more adult site addresses (from the toppornsites.com list) are recognised by the 18+ check. The video itself is still fetched by yt-dlp / the page reader. Content with minors stays blocked.
+* NEW extra engine: gallery-dl (in requirements.txt, the APK build and the EXE build). Order when a link fails: yt-dlp -> page reader -> gallery-dl -> downloader websites (SnapGram etc.).
+* REMOVED the SITES tab (the buttons that opened the downloader websites). The websites are only used silently as a fallback.

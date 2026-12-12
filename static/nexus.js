@@ -69,7 +69,6 @@ drawScan();
 const modes=E('nav','nx-modes');modes.setAttribute('aria-label','Mode');
 const MD=[['single','SINGLE'],['batch','BATCH'],['hist','HISTORY'],['prof','PROFILE'],['hud','SYSTEM']];
 if(hasLib)MD.splice(4,0,['lib','FILES']);
-MD.push(['sites','SITES']);
 MD.push(['set','SETTINGS']);
 MD.forEach(([k,l])=>{const b=E('button');b.type='button';b.dataset.m=k;b.textContent=l;b.onclick=()=>setMode(k);modes.appendChild(b)});
 const kb=E('button','nx-k');kb.type='button';kb.textContent='⌘K';kb.title='Command palette (Ctrl+K)';kb.onclick=()=>openPal();modes.appendChild(kb);
@@ -79,7 +78,7 @@ let mode='single';
 function setMode(m){
   mode=m;document.body.className=document.body.className.replace(/\bnx-m-\w+/g,'').trim();document.body.classList.add('nx-m-'+m);
   modes.querySelectorAll('button[data-m]').forEach(b=>b.classList.toggle('on',b.dataset.m===m));
-  if(m==='lib')loadLib();if(m==='sites')renderSites();if(m==='hist')renderHist();if(m==='prof')renderProf();if(m==='hud'){hudTick(true)}if(m==='batch')renderBatch();
+  if(m==='lib')loadLib();if(m==='hist')renderHist();if(m==='prof')renderProf();if(m==='hud'){hudTick(true)}if(m==='batch')renderBatch();
   window.scrollTo({top:0,behavior:'smooth'});
 }
 
@@ -126,19 +125,6 @@ prof.innerHTML='<div class="in"><p class="cap">Profile</p>'+
  '<div class="nx-row"><button class="nx-btn pri" id="pfIn" type="button">SIGN IN</button><button class="nx-btn dng" id="pfOut" type="button">SIGN OUT</button></div>'+
  '<p class="nx-sub" id="pfNote">Your profile is saved only in this browser.</p></div>';
 g('card').after(prof);
-/* ---------- sites (online downloaders: open the site, or let the app use it as a fallback) ---------- */
-const RELAY_LIST=[['SnapGram','Instagram videos / reels','https://www.snapgram.io/instagram-video-downloader/'],['Twitter Video Downloader','X / Twitter videos','https://twittervideodownloader.com/en/'],['FDown','Facebook videos','https://fdown.net'],['SnapTik','TikTok without watermark','https://snaptik.fi/en'],['TeraBox Downloaders','TeraBox share links','https://teraboxdownloaders.com'],['SSYouTube','YouTube videos','https://en.ssyoutube.com/1ab/']];
-const sitesP=E('section','sys nx-pane nx-card');sitesP.id='nxSites';
-function renderSites(){
-  let h='<div class="in"><p class="cap">Sites</p><p class="nx-sub">Open an online downloader, or just paste the link on the SINGLE tab: when the app cannot get the video itself it tries these sites automatically.</p><div class="st-list">';
-  RELAY_LIST.forEach(s=>{h+='<div class="st-it"><div class="tx"><p class="tt">'+esc(s[0])+'</p><p class="ss">'+esc(s[1])+'</p></div><a class="nx-btn nsm pri" href="'+esc(s[2])+'" target="_blank" rel="noopener noreferrer">OPEN</a></div>'});
-  h+='</div>';
-  if(ST('ad18ok','')==='1'){h+='<div class="st-adult"><p class="nx-sub">18+ (adults only)</p><div class="st-list"><div class="st-it"><div class="tx"><p class="tt">Top Porn Sites</p><p class="ss">Directory of adult sites. Paste a video link from any of them on SINGLE. Content with minors is always blocked.</p></div><a class="nx-btn nsm" href="https://toppornsites.com" target="_blank" rel="noopener noreferrer">OPEN</a></div></div></div>'}
-  else h+='<div class="st-adult"><button class="nx-btn" id="stAd" type="button">SHOW 18+ SITES (I AM 18 OR OLDER)</button></div>';
-  h+='<p class="nx-sub" style="margin-top:12px">These are other people\'s websites. They can change or stop working at any time. 18+ links are never sent to them by the app.</p></div>';
-  sitesP.innerHTML=h;const b=g('stAd');if(b)b.onclick=()=>{if(confirm('Are you 18 years or older?')){SS('ad18ok','1');renderSites()}};
-}
-g('card').after(sitesP);
 
 const GI='<svg class="ic" aria-hidden="true"><use href="#i-g"/></svg>';
 function renderProf(){

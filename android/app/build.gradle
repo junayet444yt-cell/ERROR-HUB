@@ -75,6 +75,7 @@ chaquopy {
             install "certifi"
             install "yt-dlp-ejs"
             install "waitress"
+            install "gallery-dl"
         }
     }
 }

@@ -3,3 +3,4 @@ gunicorn>=23
 waitress>=3
 yt-dlp[default,curl-cffi]
 deno
+gallery-dl

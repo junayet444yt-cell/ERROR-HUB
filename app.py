@@ -33,7 +33,7 @@ def get_cffi():
             _cffi_mod = None
     return _cffi_mod
 
-# ---------- settings (all can be changed with Environment Variables on Render) ----------
+# ---------- settings (all can be changed with environment variables) ----------
 PASSWORD = os.environ.get("ACCESS_PASSWORD", "")            # empty = public, set = private
 MAX_MB = int(os.environ.get("MAX_MB", "2048"))                # biggest single video
 MAX_MINUTES = int(os.environ.get("MAX_MINUTES", "300"))       # longest video
@@ -79,7 +79,7 @@ app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1)
 app.secret_key = os.environ.get("SECRET_KEY") or (
     hashlib.sha256(("evd|" + PASSWORD).encode()).hexdigest() if PASSWORD else secrets.token_hex(32))
 app.config.update(SESSION_COOKIE_SAMESITE="Lax", SESSION_COOKIE_HTTPONLY=True,
-                  SESSION_COOKIE_SECURE=bool(os.environ.get("RENDER")),
+                  SESSION_COOKIE_SECURE=False,
                   PERMANENT_SESSION_LIFETIME=60 * 60 * 24 * 30)
 
 mimetypes.add_type("application/vnd.android.package-archive", ".apk")
@@ -151,7 +151,7 @@ _ctx = threading.local()
 # What stays on ALWAYS, also in that edition: content that involves minors is refused (MinorBlocked below).
 ADULT_EDITION = os.environ.get("ERRORHUB_EDITION", "").strip().lower() == "adult"
 # The Windows EXE and the Android APK run on YOUR OWN device, so 18+ sites work there with no pop-up and no filter.
-# A public web server (Render) keeps the filter + age pop-up unless you set ADULT_OPEN=1. Content with minors is refused EVERYWHERE.
+# A public web server keeps the filter + age pop-up unless you set ADULT_OPEN=1. Content with minors is refused EVERYWHERE.
 ADULT_OPEN = ADULT_EDITION or os.environ.get("ADULT_OPEN", "") == "1" or os.environ.get("ERRORHUB_PLATFORM", "") in ("exe", "apk")
 
 
@@ -208,7 +208,9 @@ ADULT_DOMAINS = (
     "porntrex.com", "fuq.com", "sunporno.com", "nuvid.com", "pornhd.com", "lovehomeporn.com", "tubegalore.com", "ixxx.com",
     "daftsex.com", "xmovies8.com", "javhd.com", "jav.guru", "missav.com", "supjav.com", "iwara.tv", "fapality.com", "desitales2.com",
     "desixnxx.com", "mmsbaba.com", "kamababa.com", "indianpornvideos.com", "hotscope.tv", "eroprofile.com", "camwhores.tv",
-    "justforfans.com", "patreon.com/adult", "bellesa.co", "cumlouder.com", "mydirtyhobby.com", "pornktube.com", "pornzog.com")
+    "justforfans.com", "patreon.com/adult", "bellesa.co", "cumlouder.com", "mydirtyhobby.com", "pornktube.com", "pornzog.com",
+    "mofos.com", "pornhat.com", "perfectgirls.net", "xxxbunker.com", "3movs.com", "alohatube.com", "porndoe.com", "xgroovy.com", "sxyprn.com", "zbporn.com", "xbabe.com", "porn300.com", "okxxx.com", "superporn.com", "vipwank.com", "megatube.com", "faphouse.com", "adulttime.com", "digitalplayground.com", "teamskeet.com", "21sextury.com", "elegantangel.com", "spizoo.com", "hotporntubes.com", "lobstertube.com", "handjobhub.com", "maturetube.com", "tiava.com", "pornid.xxx", "shameless.com", "bigporn.com", "sexvid.xxx", "tube8.net", "tube81.com", "letsporn.com", "justporn.com", "colliderporn.com", "hqporn.com", "qorno.com", "melonstube.com", "xcafe.com", "zzztube.com", "bustybus.com", "jennymovies.com", "dinotube.com", "pussyspace.com", "ratxxx.com", "xtease.com", "tubev.sex", "xhamster.desi", "xhamster2.com", "xvideos2.com", "xvideos.es", "xnxx.tv", "youporn.xxx", "pornhub.org", "flirt4free.com", "jerkmate.com", "imlive.com",
+)
 ADULT_TLDS = (".xxx", ".porn", ".adult", ".sex", ".sexy")
 ADULT_HOST_PARTS = ("porn", "xxx", "xvideo", "xnxx", "xhamster", "hentai", "nsfw", "erotic", "nudes", "onlyfans", "fansly",
                     "redtube", "youporn", "spankbang", "brazzers", "chaturbate", "stripchat", "bongacams", "camgirl", "fuckin", "fucked")
@@ -361,8 +363,8 @@ def cleaner():
 threading.Thread(target=cleaner, daemon=True).start()
 
 
-# ---------- keep the server awake (Render free sleeps after 15 min without visitors) ----------
-SELF_URL = (os.environ.get("KEEPALIVE_URL") or os.environ.get("RENDER_EXTERNAL_URL") or "").rstrip("/")
+# ---------- keep-alive ping (only used when KEEPALIVE_URL is set) ----------
+SELF_URL = (os.environ.get("KEEPALIVE_URL") or "").rstrip("/")
 
 
 def keepalive():
@@ -714,7 +716,8 @@ def find_media(url, referer=None, depth=0, seen=None):
 
 # ---------- X (Twitter): ask FxTwitter, then VxTwitter (no login needed), then yt-dlp ----------
 # These are third-party services: the tweet link is sent to them. They can change or stop working at any time.
-X_TWEET = re.compile(r"(?:^|\.)(?:x|twitter)\.com/([^/?#]+)/status(?:es)?/(\d+)", re.I)
+X_TWEET = re.compile(r"(?:^|\.)(?:x|twitter)\.com/(?:i/web|i|[^/?#]+)/status(?:es)?/(\d+)", re.I)
+X_USER = re.compile(r"(?:^|\.)(?:x|twitter)\.com/([^/?#]+)/status", re.I)
 
 
 def is_x(url):
@@ -722,12 +725,14 @@ def is_x(url):
     return host in ("x.com", "twitter.com") or host.endswith((".x.com", ".twitter.com"))
 
 
-def x_lookup(url):
-    """Return (video_url, title, thumbnail, duration) for the first video of a tweet, or raise."""
+def x_all(url):
+    """Every video / gif of a post (and of the post it quotes): list of (video_url, title, thumbnail, duration). mp4 first, HLS (.m3u8) after."""
     m = X_TWEET.search((urlparse(url).hostname or "") + urlparse(url).path)
     if not m:
         raise RuntimeError("not a tweet link")
-    user, tid = m.group(1), m.group(2)
+    tid = m.group(1)
+    mu = X_USER.search((urlparse(url).hostname or "") + urlparse(url).path)
+    user = mu.group(1) if mu and mu.group(1) not in ("i", "web") else "i"
     last = "no lookup service answered"
     for api in ("https://api.fxtwitter.com/%s/status/%s", "https://api.vxtwitter.com/%s/status/%s"):
         try:
@@ -745,17 +750,34 @@ def x_lookup(url):
             raise AdultBlocked("sensitive post")
         if tw:  # FxTwitter
             for t in (tw, tw.get("quote") or {}):
-                for v in ((t.get("media") or {}).get("videos") or []):
+                med = t.get("media") or {}
+                for v in (med.get("videos") or []):
                     cands.append((v.get("url"), (t.get("text") or "")[:90], v.get("thumbnail_url"), v.get("duration")))
+                    for f in (v.get("formats") or []):
+                        if isinstance(f, dict) and f.get("url"):
+                            cands.append((f.get("url"), (t.get("text") or "")[:90], v.get("thumbnail_url"), v.get("duration")))
+                for v in (med.get("all") or []):
+                    if v.get("type") in ("video", "gif"):
+                        cands.append((v.get("url"), (t.get("text") or "")[:90], v.get("thumbnail_url"), v.get("duration")))
         else:  # VxTwitter
             for v in (data.get("media_extended") or []):
                 if v.get("type") in ("video", "gif"):
                     cands.append((v.get("url"), (data.get("text") or "")[:90], v.get("thumbnail_url"), (v.get("duration_millis") or 0) / 1000 or None))
+        out, seen = [], set()
         for u, title, thumb, dur in cands:
-            if u and urlparse(u).hostname and urlparse(u).hostname.endswith("twimg.com"):  # only Twitter's own video servers
-                return u, title or "X video", thumb, dur
+            if u and u not in seen and urlparse(u).hostname and urlparse(u).hostname.endswith("twimg.com"):   # only Twitter's own video servers
+                seen.add(u)
+                out.append((u, title or "X video", thumb, dur))
+        out.sort(key=lambda c: 1 if ".m3u8" in c[0].lower() else 0)
+        if out:
+            return out
         last = "this post has no video (or X hides it from the lookup services)"
     raise RuntimeError(last)
+
+
+def x_lookup(url):
+    """Return (video_url, title, thumbnail, duration) for the first video of a tweet, or raise."""
+    return x_all(url)[0]
 
 
 def download_direct(url, vid, referer="https://x.com/"):
@@ -794,9 +816,24 @@ def download_direct(url, vid, referer="https://x.com/"):
 
 
 def x_download(url, vid):
-    u, title, thumb, dur = x_lookup(url)
-    download_direct(u, vid)
-    return {"title": title, "thumbnail": thumb, "duration": dur, "extractor_key": "Twitter"}
+    """Saves the first video that works. Plain mp4 files are fetched directly; HLS playlists (amplify_video ... .m3u8: separate picture + sound) go through yt-dlp/ffmpeg."""
+    cands = x_all(url)
+    err = None
+    for i, (u, title, thumb, dur) in enumerate(cands):
+        drop(vid)
+        try:
+            if ".m3u8" in u.lower():
+                run_ydl(u, vid, {"Referer": "https://x.com/", "Origin": "https://x.com"})
+            else:
+                download_direct(u, vid)
+        except (AdultBlocked, MinorBlocked):
+            raise
+        except Exception as e:
+            err = e
+            continue
+        rest = [(c[0], "https://x.com/", c[3]) for j, c in enumerate(cands) if j != i][:5]
+        return {"title": title, "thumbnail": thumb, "duration": dur, "extractor_key": "Twitter", "_alts": rest}
+    raise err or RuntimeError("no video could be saved")
 
 
 AD_WORDS = re.compile(r"preview|trailer|teaser|promo|banner|sample|advert|/ads?/|[._/-]ads?[._/-]|vast|pre-?roll|intro|thumb|loop|short", re.I)
@@ -879,7 +916,7 @@ def _relay_http():
         kw = {"proxies": {"http": PROXY, "https": PROXY}} if PROXY else {}
 
         def get(u, ref=None):
-            r = s.get(u, headers=dict(h0, **({"Referer": ref} if ref else {})), timeout=25, **kw)
+            r = s.get(u, headers=dict(h0, **({"Referer": ref, "Origin": "{0.scheme}://{0.netloc}".format(urlparse(ref))} if ref else {})), timeout=25, **kw)
             return r.status_code, r.text, str(r.url)
 
         def post(u, data, ref=None):
@@ -953,6 +990,78 @@ def _relay_links(text, base):
         out.append(u)
     out.sort(key=lambda u: (0 if re.search(r"\.mp4", u, re.I) else 1, 0 if re.search(r"hd|1080|720", u, re.I) else 1))
     return out[:6]
+
+
+def gallery_fetch(url, vid):
+    """Extra engine: gallery-dl (many sites yt-dlp does not know: image/video boards, social sites, galleries). Saves the biggest video file it gets, or returns None."""
+    try:
+        import gallery_dl.config as gc, gallery_dl.job as gj
+    except Exception:
+        return None
+    tmp = tempfile.mkdtemp(prefix="gdl", dir=CACHE)
+    box = {}
+
+    def work():
+        try:
+            gc.clear()
+            gc.set((), "base-directory", tmp)
+            gc.set((), "directory", [])
+            gc.set((), "filename", "{id|filename}.{extension}")
+            gc.set(("extractor",), "timeout", 25.0)
+            gc.set(("downloader",), "timeout", 30.0)
+            gc.set(("downloader",), "filesize-max", MAX_MB * 1024 * 1024)
+            if PROXY:
+                gc.set(("extractor",), "proxy", PROXY)
+            if os.path.exists(COOKIES) and use_cookies_for((urlparse(url).hostname or "").lower()):
+                gc.set(("extractor",), "cookies", COOKIES)
+            gj.DownloadJob(url).run()
+        except BaseException as e:
+            box["err"] = e
+    t = threading.Thread(target=work, daemon=True)
+    t.start()
+    t.join(90)
+    try:
+        if t.is_alive():
+            return None
+        found = [f for f in glob.glob(os.path.join(tmp, "**", "*"), recursive=True)
+                 if os.path.isfile(f) and f.lower().rsplit(".", 1)[-1] in ("mp4", "webm", "mkv", "mov", "m4v", "m4a", "mp3")]
+        if not found:
+            return None
+        best = max(found, key=os.path.getsize)
+        if os.path.getsize(best) > MAX_MB * 1024 * 1024:
+            return None
+        name = os.path.splitext(os.path.basename(best))[0]
+        if minor_text(name):
+            raise MinorBlocked()
+        shutil.move(best, os.path.join(CACHE, vid + "." + best.lower().rsplit(".", 1)[-1]))
+        return {"title": name[:80] or "video", "thumbnail": None, "duration": None, "extractor_key": "GalleryDL"}
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+
+
+def snapgram_api(url, vid):
+    """Instagram: the same request the SnapGram website makes (api.sssgram.com). Returns an info dict or None."""
+    import urllib.parse, random, string
+    if adult_url(url):
+        return None
+    sid = "common_%s_%d" % ("".join(random.choices(string.ascii_letters, k=10)), int(time.time() * 1000))
+    api = "https://api.sssgram.com/st-tik/ins/dl?" + urllib.parse.urlencode({"url": url, "sessionid": sid, "hostname": "www.snapgram.io"})
+    get, _post = _relay_http()
+    st, txt, _fin = get(api, "https://www.snapgram.io/")
+    if st >= 400 or not txt:
+        return None
+    for link in _relay_links(txt, "https://www.snapgram.io/")[:5]:
+        if not url_is_safe(link):
+            continue
+        drop(vid)
+        try:
+            download_direct(link, vid, "https://www.snapgram.io/")
+        except Exception:
+            drop(vid)
+            continue
+        return {"title": (urlparse(url).path.strip("/").split("/")[-1] or "instagram").replace("-", " ")[:80],
+                "thumbnail": None, "duration": None, "extractor_key": "Relay-SnapGram"}
+    return None
 
 
 def relay_fetch(url, vid):
@@ -2190,8 +2299,19 @@ def fetch():
         if is_x(url) and not os.path.exists(COOKIES):  # no login cookies: the lookup services are the best first try
             try:
                 info = x_download(url, vid)
+                alts = info.pop("_alts", []) or []
+            except (AdultBlocked, MinorBlocked):
+                raise
             except Exception as e:
                 err = e
+        if info is None and RELAY_ON and re.search(r"(?:^|\.)instagram\.com$", (urlparse(url).hostname or "").lower()):
+            try:   # Instagram: same request as the SnapGram website, tried first
+                info = snapgram_api(url, vid)
+            except (AdultBlocked, MinorBlocked):
+                raise
+            except Exception:
+                drop(vid)
+                info = None
         if info is None:
             try:
                 info = run_ydl(url, vid, {"Referer": ref_in} if ref_in else None, quality)
@@ -2200,6 +2320,9 @@ def fetch():
         if info is None and is_x(url) and os.path.exists(COOKIES):  # cookies were tried first, now the services
             try:
                 info = x_download(url, vid)
+                alts = info.pop("_alts", []) or []
+            except (AdultBlocked, MinorBlocked):
+                raise
             except Exception as e:
                 err = err or e
         if info is None and is_facebook(url):  # Facebook: public preview tags often hold the plain video file
@@ -2266,6 +2389,17 @@ def fetch():
             except Exception:
                 pass
             drop(vid)
+        if info is None and not is_terabox(url):   # extra engine: gallery-dl
+            try:
+                drop(vid)
+                info = gallery_fetch(url, vid)
+                if info is not None:
+                    track("fetch_gdl_ok", site_of(url))
+            except (AdultBlocked, MinorBlocked):
+                raise
+            except Exception:
+                drop(vid)
+                info = None
         if info is None:   # last chance: public downloader websites for this platform (never for 18+ links)
             try:
                 drop(vid)
@@ -2289,7 +2423,7 @@ def fetch():
             elif re.search(r"youtu(\.be|be\.com)", url.lower()) and not shutil.which("deno"):
                 msg = "YouTube needs the 'deno' JavaScript runtime and it is not installed on this machine. Reinstall with requirements.txt (it contains deno) or put deno.exe next to the app. Details: " + msg[:100]
             elif re.search(r"youtu(\.be|be\.com)", url.lower()) and re.search(r"429|too many|sign in|not a bot|confirm you|cookies|login|age|private|members|blocked|forbidden|403", msg, re.I):
-                msg = "YouTube blocked this IP address (data-centre servers like Render are often blocked: sign-in / HTTP 429). The app already tried several YouTube client identities. Fix: run the Windows EXE on your own internet (works best), or add your YouTube cookies (COOKIES_B64 / cookies.txt), or set PROXY_URL to a residential proxy. Private, members-only and age-restricted videos always need cookies."
+                msg = "YouTube blocked this IP address (data-centre servers are often blocked: sign-in / HTTP 429). The app already tried several YouTube client identities. Fix: run the Windows EXE on your own internet (works best), or add your YouTube cookies (COOKIES_B64 / cookies.txt), or set PROXY_URL to a residential proxy. Private, members-only and age-restricted videos always need cookies."
             elif re.search(r"reddit\.com|redd\.it", url.lower()) and re.search(r"login|log in|cookie|403|401|429|blocked|forbidden|nsfw|over 18|private|quarantin|too many|unable to download json|no video", msg, re.I):
                 msg = "Reddit refused this request (18+/NSFW posts, private or quarantined subreddits and some networks need a login). Log in to Reddit and try again: Android app = Settings (gear) > Login > Reddit; Windows = put your own cookies.txt (or a browser.txt containing the word firefox) next to the exe. Text/image posts without a video cannot be downloaded."
             elif re.search(r"ffmpeg is not installed|ffmpeg not found|requested merging", msg, re.I):

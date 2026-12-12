@@ -13,7 +13,7 @@ for exe in ("ffmpeg.exe", "ffprobe.exe", "deno.exe"):
     p = os.path.join(ROOT, "desktop", exe)
     if os.path.exists(p):
         binaries.append((p, "."))
-for pkg in ("yt_dlp", "yt_dlp_ejs", "curl_cffi", "certifi", "Cryptodome", "mutagen", "websockets", "brotli"):
+for pkg in ("yt_dlp", "yt_dlp_ejs", "gallery_dl", "curl_cffi", "certifi", "Cryptodome", "mutagen", "websockets", "brotli"):
     try:
         d, b, h = collect_all(pkg)
         datas += d; binaries += b; hidden += [x for x in h if "SelfTest" not in x and ".tests" not in x]
