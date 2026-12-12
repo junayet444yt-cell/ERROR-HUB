@@ -330,3 +330,11 @@ AURORA (v61): new design + more features
 - FILES (Android app only): shows every video this app saved to your phone. PLAY opens your video player, SHARE sends the file, the cross deletes it.
 - FIXED: the small buttons in History / Batch (RE-FETCH, COPY ...) were stretched outside the screen by an old style clash.
 New files: static/aurora.css, static/aurora.js. Android: new bridge functions in MainActivity.kt (listDownloads, openDownload, shareDownload, deleteDownload).
+
+ERROR HUB - V68 CHANGES (on top of V67)
+=======================================
+* NEW "SITES" tab in the bottom bar: opens SnapGram, Twitter Video Downloader, FDown, SnapTik, TeraBox Downloaders and SSYouTube. After an "I am 18+" confirmation it also shows the 18+ directory (toppornsites.com).
+* NEW FALLBACK: when yt-dlp and the built-in readers fail, the app sends the link to the matching downloader website (Instagram -> SnapGram, X -> TwitterVideoDownloader, Facebook -> FDown,
+  TikTok -> SnapTik, TeraBox -> TeraBoxDownloaders, YouTube -> SSYouTube). It opens the site's page, fills its own form, reads the answer and saves the first real video file.
+  Best effort only: these are other people's websites (tokens, captchas, layout changes can stop it). 18+ links are never sent to them. RELAY_FALLBACK=0 turns it off.
+* Minor-content blocking, the 18+ confirmation and sign-in rules are unchanged.

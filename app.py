@@ -844,6 +844,168 @@ def grab_candidate(direct, ref, vid):
     return run_ydl(direct, vid, {"Referer": ref, "Origin": p.scheme + "://" + p.netloc})
 
 
+# =====================  Fallback: third-party downloader websites (best effort)  =====================
+# When yt-dlp and the built-in readers fail, the link is sent to a public downloader website that handles that platform
+# (SnapGram, TwitterVideoDownloader, FDown, SnapTik, TeraBoxDownloaders, SSYouTube). The app opens the site's page like a
+# browser, fills in its own form, reads the result page and saves the first real video file it finds.
+# These are other people's websites: they can change, add captchas or stop working at any time. Nothing here is guaranteed.
+# 18+ links are never sent to them. Turn the whole fallback off with RELAY_FALLBACK=0.
+RELAY_ON = os.environ.get("RELAY_FALLBACK", "1") != "0"
+RELAY_SITES = (
+    {"name": "SnapGram", "page": "https://www.snapgram.io/instagram-video-downloader/", "hosts": ("instagram.com", "instagr.am")},
+    {"name": "TwitterVideoDownloader", "page": "https://twittervideodownloader.com/en/", "hosts": ("twitter.com", "x.com")},
+    {"name": "FDown", "page": "https://fdown.net/", "hosts": ("facebook.com", "fb.watch", "fb.com", "fb.me")},
+    {"name": "SnapTik", "page": "https://snaptik.fi/en", "hosts": ("tiktok.com",)},
+    {"name": "TeraBoxDownloaders", "page": "https://teraboxdownloaders.com/", "hosts": ("terabox.com", "terabox.app", "1024terabox.com", "1024tera.com", "teraboxapp.com", "teraboxlink.com", "terafileshare.com")},
+    {"name": "SSYouTube", "page": "https://en.ssyoutube.com/1ab/", "hosts": ("youtube.com", "youtu.be")},
+)
+_FORM_RE = re.compile(r"<form\b([^>]*)>(.*?)</form>", re.I | re.S)
+_INPUT_RE = re.compile(r"<input\b([^>]*)>", re.I | re.S)
+_ATTR_RE = re.compile(r"([\w:-]+)\s*=\s*(?:\"([^\"]*)\"|'([^']*)'|([^\s>]+))")
+_URL_FIELDS = ("url", "urlz", "link", "q", "id", "video", "videourl", "video_url", "u", "query", "input", "text")
+_A_RE = re.compile(r"<a\b([^>]*)>(.*?)</a>", re.I | re.S)
+
+
+def _attrs(s):
+    return {m.group(1).lower(): (m.group(2) if m.group(2) is not None else (m.group(3) if m.group(3) is not None else m.group(4) or "")) for m in _ATTR_RE.finditer(s)}
+
+
+def _relay_http():
+    """Returns (get, post) functions that keep cookies between calls: (status, text, final_url)."""
+    h0 = {"User-Agent": UA, "Accept-Language": "en-US,en;q=0.9", "Accept": "text/html,application/json,*/*;q=0.8"}
+    cffi = get_cffi()
+    if cffi:
+        s = cffi.Session(impersonate="chrome")
+        kw = {"proxies": {"http": PROXY, "https": PROXY}} if PROXY else {}
+
+        def get(u, ref=None):
+            r = s.get(u, headers=dict(h0, **({"Referer": ref} if ref else {})), timeout=25, **kw)
+            return r.status_code, r.text, str(r.url)
+
+        def post(u, data, ref=None):
+            r = s.post(u, data=data, headers=dict(h0, **({"Referer": ref, "Origin": "{0.scheme}://{0.netloc}".format(urlparse(ref))} if ref else {})), timeout=25, **kw)
+            return r.status_code, r.text, str(r.url)
+        return get, post
+    import urllib.request, urllib.parse, urllib.error, http.cookiejar
+    handlers = [urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar())] + ([urllib.request.ProxyHandler({"http": PROXY, "https": PROXY})] if PROXY else [])
+    op = urllib.request.build_opener(*handlers)
+
+    def _do(req):
+        try:
+            r = op.open(req, timeout=25)
+            return r.status, r.read(1500000).decode("utf-8", "ignore"), r.geturl()
+        except urllib.error.HTTPError as e:
+            return e.code, "", req.full_url
+
+    def get(u, ref=None):
+        return _do(urllib.request.Request(u, headers=dict(h0, **({"Referer": ref} if ref else {}))))
+
+    def post(u, data, ref=None):
+        return _do(urllib.request.Request(u, data=urllib.parse.urlencode(data).encode(), headers=dict(h0, **({"Referer": ref} if ref else {}))))
+    return get, post
+
+
+def _relay_form(html, page_url, target):
+    """(method, action, fields) of the form on the page that takes a link, with the link already filled in. None if no such form."""
+    best = None
+    for fm in _FORM_RE.finditer(html):
+        fa = _attrs(fm.group(1))
+        fields, slot = {}, None
+        for im in _INPUT_RE.finditer(fm.group(2)):
+            a = _attrs(im.group(1))
+            name, typ = a.get("name"), (a.get("type") or "text").lower()
+            if not name or typ in ("submit", "button", "image", "file", "radio"):
+                continue
+            if typ in ("text", "url", "search") or name.lower() in _URL_FIELDS:
+                if slot is None or name.lower() in _URL_FIELDS:
+                    slot = name
+                fields[name] = ""
+            else:
+                fields[name] = a.get("value", "")
+        if slot:
+            fields[slot] = target
+            action = urljoin(page_url, (fa.get("action") or "").replace("&amp;", "&") or page_url)
+            cand = ((fa.get("method") or "post").upper(), action, fields)
+            if best is None or slot.lower() in _URL_FIELDS:
+                best = cand
+                if slot.lower() in _URL_FIELDS:
+                    break
+    return best
+
+
+def _relay_links(text, base):
+    """Video file links found in a result page / JSON answer, most likely first."""
+    text = expand(text)
+    cands = [u for u in MEDIA.findall(text)]
+    for am in _A_RE.finditer(text):
+        a = _attrs(am.group(1))
+        href = (a.get("href") or "").replace("&amp;", "&")
+        label = re.sub(r"<[^>]+>", " ", am.group(2)).lower() + " " + (a.get("class") or "").lower() + " " + (a.get("download") or "")
+        if href and not href.startswith(("#", "javascript:", "mailto:")) and re.search(r"download|\.mp4|hd|sd|video|dl\b", label + " " + href.lower()):
+            cands.append(urljoin(base, href))
+    out = []
+    for u in dict.fromkeys(u.replace("\\/", "/") for u in cands):
+        path = urlparse(u).path.lower()
+        if not u.startswith("http") or path.endswith(BAD_EXT) or AD_WORDS.search(u) and ".mp4" not in u.lower():
+            continue
+        if urlparse(u).hostname == urlparse(base).hostname and not re.search(r"\.(mp4|mov|webm|m4v)|download|dl", u, re.I):
+            continue
+        out.append(u)
+    out.sort(key=lambda u: (0 if re.search(r"\.mp4", u, re.I) else 1, 0 if re.search(r"hd|1080|720", u, re.I) else 1))
+    return out[:6]
+
+
+def relay_fetch(url, vid):
+    """Try every downloader website that handles this platform. Returns an info dict (file saved as CACHE/vid.*) or None."""
+    host = (urlparse(url).hostname or "").lower()
+    sites = [s for s in RELAY_SITES if any(host == d or host.endswith("." + d) for d in s["hosts"])]
+    if not (RELAY_ON and sites) or adult_url(url):
+        return None
+    deadline = time.time() + 75
+    get, post = _relay_http()
+    for site in sites:
+        if time.time() > deadline:
+            break
+        try:
+            st, html, final = get(site["page"])
+            if st >= 400 or not html:
+                continue
+            form = _relay_form(html, final, url)
+            texts = []
+            if form:
+                method, action, fields = form
+                if not action.startswith("https://") or not url_is_safe(action):
+                    continue
+                if method == "GET":
+                    import urllib.parse
+                    st2, t2, fin2 = get(action + ("&" if "?" in action else "?") + urllib.parse.urlencode(fields), final)
+                else:
+                    st2, t2, fin2 = post(action, fields, final)
+                texts.append((t2, fin2))
+            for t, base in texts:
+                for link in _relay_links(t, base):
+                    if not url_is_safe(link) or (BLOCKED and is_blocked(link)):
+                        continue
+                    drop(vid)
+                    try:
+                        if ".m3u8" in link.lower():
+                            run_ydl(link, vid, {"Referer": site["page"]})
+                        else:
+                            download_direct(link, vid, site["page"])
+                    except Exception:
+                        drop(vid)
+                        continue
+                    tm = re.search(r"<title[^>]*>(.*?)</title>", html, re.I | re.S)
+                    return {"title": (urlparse(url).path.strip("/").split("/")[-1] or "video").replace("-", " ")[:80],
+                            "thumbnail": None, "duration": None, "extractor_key": "Relay-" + site["name"]}
+        except (AdultBlocked, MinorBlocked):
+            raise
+        except Exception:
+            drop(vid)
+            continue
+    return None
+
+
 QUALITIES = ("best", "2160", "1440", "1080", "720", "480", "360", "240", "144", "audio")
 
 
@@ -1481,6 +1643,13 @@ def terabox_fetch(url, vid):
         h0 = (urlparse(url).hostname or "").lower()
         share, flist = terabox_list(short, ("www." + h0[4:] if h0.startswith("www.") else "www." + h0) if _tb_host_ok(h0) else None)
     except Exception as e:
+        try:
+            rinfo = relay_fetch(url, vid)
+            if rinfo is not None:
+                track("fetch_relay_ok", site_of(url))
+                return reply(vid, rinfo, [], site_of(url))
+        except Exception:
+            drop(vid)
         track("fetch_fail", site_of(url), "terabox_list")
         return jsonify(error="Could not read this Terabox link: " + re.sub(r"\s+", " ", str(e))[:200]), 400
     if not adult_allowed() and any(adult_text(f["name"]) for f in flist[:60]):
@@ -1491,6 +1660,13 @@ def terabox_fetch(url, vid):
         raise
     except Exception as e:
         drop(vid)
+        try:
+            rinfo = relay_fetch(url, vid)
+            if rinfo is not None:
+                track("fetch_relay_ok", site_of(url))
+                return reply(vid, rinfo, [], site_of(url))
+        except Exception:
+            drop(vid)
         track("fetch_fail", site_of(url), "terabox_download")
         return jsonify(error="Could not download from Terabox: " + re.sub(r"\s+", " ", str(e).replace("ERROR: ", ""))[:200]), 400
 
@@ -2090,6 +2266,17 @@ def fetch():
             except Exception:
                 pass
             drop(vid)
+        if info is None:   # last chance: public downloader websites for this platform (never for 18+ links)
+            try:
+                drop(vid)
+                info = relay_fetch(url, vid)
+                if info is not None:
+                    track("fetch_relay_ok", site_of(url))
+            except (AdultBlocked, MinorBlocked):
+                raise
+            except Exception:
+                drop(vid)
+                info = None
         if info is None:
             drop(vid)
             msg = str(err or "no video found on this page").replace("ERROR: ", "")

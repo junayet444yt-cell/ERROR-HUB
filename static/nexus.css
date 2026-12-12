@@ -25,9 +25,9 @@ html[data-nx] .cap::before{background:var(--n2)!important;box-shadow:0 0 12px va
 .nx-modes button:hover{color:#fff}
 .nx-modes button.on{color:#fff;background:linear-gradient(135deg,var(--n1),var(--n3));box-shadow:0 8px 22px -8px var(--n1)}
 .nx-modes .nx-k{flex:0 0 auto;min-width:46px;border:1px solid rgba(255,255,255,.14);color:var(--n2)}
-body.nx-m-batch #card,body.nx-m-batch #res,body.nx-m-batch #loadcard,body.nx-m-hist #card,body.nx-m-hist #res,body.nx-m-hist #loadcard,body.nx-m-hud #card,body.nx-m-hud #res,body.nx-m-hud #loadcard,body.nx-m-prof #card,body.nx-m-prof #res,body.nx-m-prof #loadcard,body.nx-m-lib #card,body.nx-m-lib #res,body.nx-m-lib #loadcard,body.nx-m-set #card,body.nx-m-set #res,body.nx-m-set #loadcard{display:none!important}
+body.nx-m-batch #card,body.nx-m-batch #res,body.nx-m-batch #loadcard,body.nx-m-hist #card,body.nx-m-hist #res,body.nx-m-hist #loadcard,body.nx-m-hud #card,body.nx-m-hud #res,body.nx-m-hud #loadcard,body.nx-m-prof #card,body.nx-m-prof #res,body.nx-m-prof #loadcard,body.nx-m-lib #card,body.nx-m-lib #res,body.nx-m-lib #loadcard,body.nx-m-set #card,body.nx-m-set #res,body.nx-m-set #loadcard,body.nx-m-sites #card,body.nx-m-sites #res,body.nx-m-sites #loadcard{display:none!important}
 .nx-pane{display:none}
-body.nx-m-batch #nxBatch,body.nx-m-hist #nxHist,body.nx-m-hud #nxHud,body.nx-m-prof #nxProf,body.nx-m-lib #nxLib{display:block;animation:rise .35s cubic-bezier(.2,.8,.2,1)}
+body.nx-m-batch #nxBatch,body.nx-m-hist #nxHist,body.nx-m-hud #nxHud,body.nx-m-prof #nxProf,body.nx-m-lib #nxLib,body.nx-m-sites #nxSites{display:block;animation:rise .35s cubic-bezier(.2,.8,.2,1)}
 
 /* link scanner */
 .nx-scan{display:flex;align-items:center;gap:8px;min-height:26px;margin:10px 2px 0;font:700 10.5px var(--disp);letter-spacing:.16em;color:var(--mut);overflow:hidden}
@@ -177,3 +177,12 @@ body.nx-m-batch #nxBatch,body.nx-m-hist #nxHist,body.nx-m-hud #nxHud,body.nx-m-p
 body.nx-m-set #panel{display:block!important;position:static;left:auto;right:auto;bottom:auto;width:100%;max-width:none;max-height:none;margin:14px 0 0;overflow:visible;border-radius:24px;animation:rise .35s cubic-bezier(.2,.8,.2,1)}
 body.nx-m-set #panel>.in{border-radius:23px;padding:20px 18px 22px}
 body.nx-m-set #panel>.in::after{display:none}
+
+/* SITES tab */
+.st-list{display:grid;gap:10px;margin-top:12px}
+.st-it{display:flex;align-items:center;gap:10px;padding:12px;border-radius:14px;background:rgba(255,255,255,.045);border:1px solid rgba(255,255,255,.09)}
+.st-it .tx{flex:1;min-width:0}
+.st-it .tt{margin:0;font:700 14px/1.25 var(--ui)}
+.st-it .ss{margin:3px 0 0;font:600 11.5px var(--ui);color:var(--mut);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.st-it a.nx-btn{text-decoration:none;display:inline-grid;place-items:center}
+.st-adult{margin-top:14px;padding-top:12px;border-top:1px dashed rgba(255,255,255,.14)}
