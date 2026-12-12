@@ -1,4 +1,4 @@
-name: Build apps (EMON)
+name: Build apps (Windows EXE + Android APK)
 
 on:
   workflow_dispatch:
