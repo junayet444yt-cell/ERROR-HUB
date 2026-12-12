@@ -565,7 +565,7 @@ html.lock,html.lock body{overflow:hidden;height:100%}
     </div>
     <p class="qtitle">Quality</p>
     <div class="qrow" id="qrow" role="radiogroup" aria-label="Video quality"><span class="qlab">QUALITY</span></div>
-    <label class="qnote" id="hdrow" style="display:flex;align-items:center;gap:10px;cursor:pointer;user-select:none"><input type="checkbox" id="hdon" style="width:20px;height:20px;accent-color:#8b5cf6"><span><b>Enhance to 1080p</b> - a low-quality video is rebuilt as sharper, cleaner Full HD (takes a little longer).</span></label>
+    <label class="qnote" id="hdrow" style="display:flex;align-items:center;gap:10px;cursor:pointer;user-select:none"><input type="checkbox" id="hdon" style="width:20px;height:20px;accent-color:#8b5cf6"><span><b>Enhance to 1080p</b> - a low-quality video is rebuilt as sharper, cleaner Full HD (slower: the video is re-rendered). Leave it off for the fastest, untouched original quality.</span></label>
     <button class="go" id="go" type="button">Get Video</button>
     <button class="ghost" id="gofiles" type="button" style="width:100%;margin-top:10px;padding:13px 16px;font-weight:700" title="Opens the link, follows its redirects and download buttons and saves the real file (apk, zip, pdf ...)">Find files in link (APK, ZIP, PDF…)</button>
     <div class="sites" aria-label="Supported sites"><span class="s-yt"><svg class="ic" aria-hidden="true"><use href="#i-yt"/></svg> YouTube</span><span class="s-ig"><svg class="ic" aria-hidden="true"><use href="#i-ig"/></svg> Instagram</span><span class="s-tt"><svg class="ic" aria-hidden="true"><use href="#i-tt"/></svg> TikTok</span><span class="s-fb"><svg class="ic" aria-hidden="true"><use href="#i-fb"/></svg> Facebook</span><span class="s-x"><svg class="ic" aria-hidden="true"><use href="#i-x"/></svg> X</span><span class="s-tb"><svg class="ic" aria-hidden="true"><use href="#i-tb"/></svg> Terabox</span></div>
@@ -607,11 +607,12 @@ html.lock,html.lock body{overflow:hidden;height:100%}
   <p class="note" id="statsnote" style="display:none">Anonymous usage counts (site name only, never your links or personal data) are sent to the app owner.</p>
 </main>
 
-<button id="gear" type="button" aria-label="Settings" aria-expanded="false">⚙</button>
 <div id="panel" class="sys" role="dialog" aria-label="Settings"><div class="in">
   <p class="cap">Settings</p>
   <label for="cardop"><span>Download box transparency</span><span id="cardv">0%</span></label>
   <input id="cardop" type="range" min="0" max="100" step="5" value="0">
+  <label for="dlop"><span>Download bar transparency</span><span id="dlov">0%</span></label>
+  <input id="dlop" type="range" min="0" max="90" step="5" value="0">
   <input id="vop" type="range" min="10" max="100" step="5" value="100" hidden>
   <span id="vov" hidden></span>
   <label for="blur"><span>Blur</span><span id="blv">0</span></label>
@@ -625,7 +626,8 @@ html.lock,html.lock body{overflow:hidden;height:100%}
   <p class="eng" id="eng"></p>
   <div id="acct" style="display:none">
     <p class="cap" style="margin-top:20px">Login (fixes blocked or login-only videos)</p>
-    <div class="btns" style="flex-wrap:wrap;gap:8px"><button class="pbtn" data-login="youtube" type="button"><svg class="ic" aria-hidden="true"><use href="#i-g"/></svg>YouTube / Google</button><button class="pbtn" data-login="instagram" type="button"><svg class="ic" aria-hidden="true"><use href="#i-ig"/></svg>Instagram</button><button class="pbtn" data-login="facebook" type="button"><svg class="ic" aria-hidden="true"><use href="#i-fb"/></svg>Facebook</button><button class="pbtn" data-login="x" type="button"><svg class="ic" aria-hidden="true"><use href="#i-x"/></svg>X</button></div>
+    <div class="btns" style="flex-wrap:wrap;gap:8px"><button class="pbtn" data-login="youtube" type="button"><svg class="ic" aria-hidden="true"><use href="#i-g"/></svg>YouTube / Google</button><button class="pbtn" data-login="instagram" type="button"><svg class="ic" aria-hidden="true"><use href="#i-ig"/></svg>Instagram</button><button class="pbtn" data-login="facebook" type="button"><svg class="ic" aria-hidden="true"><use href="#i-fb"/></svg>Facebook</button><button class="pbtn" data-login="x" type="button"><svg class="ic" aria-hidden="true"><use href="#i-x"/></svg>X</button><button class="pbtn" data-login="terabox" type="button"><svg class="ic" aria-hidden="true"><use href="#i-tb"/></svg>TeraBox login</button></div>
+    <p style="font-size:12px;color:var(--mut);margin:8px 0 0">On Android, TeraBox login opens its official sign-in page and stores the session only on this phone. Any Google sign-in is completed by TeraBox itself; ERROR HUB never asks for your Gmail password. Some links can still be unavailable because of sharing permissions, quotas, region or TeraBox server restrictions.</p>
     <p style="font-size:13px;color:var(--mut);margin:8px 0 0">Log in once inside the app, then press Done. The login stays on this phone only.</p>
     <div class="row"><span id="gacct">Google account: -</span><button class="pbtn" id="gswitch" type="button">Switch</button></div>
   </div>
@@ -694,14 +696,14 @@ url.addEventListener('paste',()=>setTimeout(()=>{const t=cleanUrl(url.value);if(
 
 /* ---- quality chips ---- */
 const QS=[['best','Best'],['1080','1080p'],['720','720p'],['480','480p'],['360','360p'],['240','240p'],['144','144p'],['audio','MP3']];
-let enhanceHD=store.get('evdHD','1')!=='0';
+let enhanceHD=store.get('evdHD2','0')==='1';   // OFF by default: re-encoding is slow; tick the box when you want it
 let quality=store.get('evdQ','1080');if(!QS.some(q=>q[0]===quality))quality='1080';
 function drawChips(){
   document.querySelectorAll('#qrow .chip').forEach(b=>b.setAttribute('aria-checked',b.dataset.q===quality));
 }
 QS.forEach(([v,l])=>{const b=document.createElement('button');b.type='button';b.className='chip';b.dataset.q=v;b.textContent=l;b.setAttribute('role','radio');
   b.onclick=()=>{quality=v;store.set('evdQ',v);drawChips()};$('qrow').appendChild(b)});
-{const cb=$('hdon');cb.checked=enhanceHD;cb.onchange=()=>{enhanceHD=cb.checked;store.set('evdHD',enhanceHD?'1':'0')}}
+{const cb=$('hdon');cb.checked=enhanceHD;cb.onchange=()=>{enhanceHD=cb.checked;store.set('evdHD2',enhanceHD?'1':'0')}}
 drawChips();
 
 function closeVideo(){
@@ -779,7 +781,9 @@ const authH=()=>authTok?{'X-Auth':authTok}:{};
 let mailStep=1,mailAddr='',resendT=0,resendI=0;
 const mailErr=t=>{$('mailerr').textContent=t||''};
 function mailStep1(){mailStep=1;$('mailin').style.display='block';$('codein').style.display='none';$('codein').value='';$('mailgo').textContent='Send code';$('mailagain').style.display='none';$('mailback').style.display='none';$('mailtext').textContent='Enter your email address. We send you a 6-digit code.';mailErr('')}
-let AUTHCFG={email:true,gid:'',req:false};
+let AUTHCFG={email:true,gid:'',req:false,me:''};
+let afterSignIn=null,authReadyP=null;   // afterSignIn = what to continue once the person has signed in (e.g. the 18+ download)
+const signedIn=()=>{const f=afterSignIn;afterSignIn=null;if(f)setTimeout(f,300)};
 function loadGis(cb){
   if(window.google&&google.accounts&&google.accounts.id)return cb();
   let sc=document.getElementById('gis');
@@ -810,14 +814,14 @@ async function onGoogle(resp){
     if(!r.ok||!d.token)throw new Error(d.error||'Google login failed. Try again.');
     authTok=d.token;try{localStorage.setItem('evAuth',authTok)}catch(e){}
     setProf({email:d.email,name:d.name,picture:d.picture,via:'google'});
-    $('mail').style.display='none';say('Signed in as '+d.email+'. You can download now.');checkAuth();
+    $('mail').style.display='none';say('Signed in as '+d.email+'. You can download now.');await checkAuth();signedIn();
   }catch(e){mailErr(e.message)}
 }
 window.nativeGoogle=(tok,err)=>{if(err||!tok){mailErr(err||'Google sign-in failed.');return}onGoogle({credential:tok})};
-function openMail(){
+function openMail(note){
   mailStep1();
   if(!AUTHCFG.email){['mailin','mailgo'].forEach(i=>$(i).style.display='none');$('mailtext').textContent='Sign in with your Google account to continue.'}
-  $('mailtitle').textContent=AUTHCFG.gid?'Sign in':'Verify your email';
+  $('mailtitle').textContent=note||(AUTHCFG.gid?'Sign in':'Verify your email');
   $('mailx').style.display=AUTHCFG.req?'none':'block';
   $('mail').style.display='flex';drawGoogle();
   if(AUTHCFG.email)setTimeout(()=>$('mailin').focus(),150);
@@ -858,27 +862,38 @@ $('mailgo').onclick=async()=>{
       if(!r.ok||!d.token)throw new Error(d.error||'Could not verify the code.');
       authTok=d.token;try{localStorage.setItem('evAuth',authTok)}catch(e){}
       setProf({email:d.email||mailAddr,via:'email'});
-      $('mail').style.display='none';say('Email verified. You can download now.');checkAuth();
+      $('mail').style.display='none';say('Email verified. You can download now.');await checkAuth();signedIn();
     }catch(e){mailErr(e.message)}
     $('mailgo').disabled=false;
   }
 };
 $('mailagain').onclick=()=>sendCode(mailAddr);
 $('mailback').onclick=mailStep1;
-$('mailx').onclick=()=>{$('mail').style.display='none'};
+$('mailx').onclick=()=>{afterSignIn=null;$('mail').style.display='none'};
 $('mailin').addEventListener('keydown',e=>{if(e.key==='Enter')$('mailgo').click()});
 $('codein').addEventListener('keydown',e=>{if(e.key==='Enter')$('mailgo').click()});
 $('signout').onclick=evSignOut;
 async function checkAuth(){
-  try{
+  const job=(async()=>{try{
     const r=await fetch('/api/auth/status',{headers:authH()});const d=await r.json();
-    AUTHCFG={email:d.email_login!==false,gid:d.google_client_id||'',req:!!d.required};
+    AUTHCFG={email:d.email_login!==false,gid:d.google_client_id||'',req:!!d.required,me:d.email||''};
     if(d.required&&!d.ok){authTok='';try{localStorage.removeItem('evAuth')}catch(e){}openMail()}
     else $('mail').style.display='none';
     if(d.ok&&d.email){const o=getProf();if(o.email!==d.email)setProf({email:d.email,via:o.via||'email'});else document.dispatchEvent(new Event('evprof'))}
     $('whoRow').style.display=(d.required&&d.ok)?'flex':'none';$('who').textContent=d.email||'';
+  }catch(e){}})();
+  authReadyP=job;return job;
+}
+/* after the opening screen: offer sign-in once per visit (not in the phone app, which already asks for the Google account) */
+async function offerSignIn(){
+  try{
+    await authReadyP;
+    if(window.AndroidBridge||AUTHCFG.req||AUTHCFG.me||authTok||!(AUTHCFG.gid||AUTHCFG.email))return;
+    if(sessionStorage.getItem('signinAsked')==='1')return;
+    sessionStorage.setItem('signinAsked','1');openMail();
   }catch(e){}
 }
+document.addEventListener('splashdone',offerSignIn);
 function askAdult(){return new Promise(res=>{const m=$('age');m.style.display='flex';const done=v=>{m.style.display='none';res(v)};$('ageyes').onclick=()=>done(true);$('ageno').onclick=()=>done(false)})}
 async function run(mode){
   const u=cleanUrl(url.value); if(!u){say('Paste a link first',true);return}
@@ -894,12 +909,14 @@ async function run(mode){
     if(r.status===401){$('lock').style.display='grid';say('');return}
     let d=await parse(r);
     if(d.auth_required){clearInterval(timer);say('');openMail();return}
+    if(d.adult_required&&d.signin_required){clearInterval(timer);say('');afterSignIn=()=>run(mode);openMail('Sign in to download 18+ videos');return}
     if(d.adult_required){                         // adult link: "Are you 18+ ?"
       clearInterval(timer);say('');
       if(!(await askAdult())){say('Cancelled. Adult links need the 18+ confirmation.',true);return}
       try{sessionStorage.setItem('age18','1')}catch(e){}
       sec=0;tick();timer=setInterval(()=>{sec++;tick()},1000);
       r=await send(true);d=await parse(r);
+      if(d.adult_required&&d.signin_required){clearInterval(timer);say('');afterSignIn=()=>run(mode);openMail('Sign in to download 18+ videos');return}
     }
     if(!r.ok) throw new Error(d.error||'Something went wrong');
     showRes(d); say(''); remember(d);
@@ -976,12 +993,12 @@ function loadTick(sec){
 (function(){
   const sp=$('splash');if(!sp)return;
   let seen=false;try{seen=sessionStorage.getItem('splashDone')==='1'}catch(e){}
-  if(seen){sp.remove();return}
+  if(seen){sp.remove();setTimeout(()=>document.dispatchEvent(new Event('splashdone')),400);return}
   document.documentElement.classList.add('lock');
   const T=1600,t0=performance.now(),fill=$('spfill'),pct=$('sppct'),tip=$('sptip');
   const tips=['Starting the engine…','Checking your connection…','Loading the design…','Almost ready…'];
   let opened=false;
-  function open(){if(opened)return;opened=true;try{sessionStorage.setItem('splashDone','1')}catch(e){}sp.classList.add('out');document.documentElement.classList.remove('lock');setTimeout(()=>sp.remove(),700)}
+  function open(){if(opened)return;opened=true;try{sessionStorage.setItem('splashDone','1')}catch(e){}sp.classList.add('out');document.documentElement.classList.remove('lock');setTimeout(()=>sp.remove(),700);setTimeout(()=>document.dispatchEvent(new Event('splashdone')),750)}
   (function step(now){
     const p=Math.min(1,(now-t0)/T);fill.style.transform='scaleX('+p+')';pct.textContent=Math.round(p*100)+'%';
     tip.textContent=p>=1?'Ready':tips[Math.min(3,Math.floor(p*4))];
@@ -1024,14 +1041,15 @@ function setBg(f){
 /* Download box transparency: 0% = solid, 100% = fully see-through */
 function applyCardOp(){const v=+$('cardop').value;$('card').style.setProperty('--ca',(100-v)/100);$('cardv').textContent=v+'%';store.set('cardTr',v)}
 $('cardop').value=store.get('cardTr',0);$('cardop').oninput=applyCardOp;applyCardOp();
+/* Download progress sheet transparency: 0% is opaque; 90% remains readable. */
+function applyDlOp(){const v=+$('dlop').value;document.documentElement.style.setProperty('--nx-dlop',(100-v)/100);$('dlov').textContent=v+'%';store.set('dlTr',v)}
+$('dlop').value=store.get('dlTr',0);$('dlop').oninput=applyDlOp;applyDlOp();
 $('snd').onchange=()=>{bgv.muted=!$('snd').checked;if(!bgv.muted)bgv.play().catch(()=>{})};
 bgv.addEventListener('error',()=>{if(bgv.getAttribute('src')){clearBg();say("This video format can't be used as a background. Try an MP4.",true)}});
 idb.open().then(async ok=>{if(ok)await idb.del()});   // background photo/video option removed: drop any old saved one
 
-function panelShow(on){$('panel').style.display=on?'block':'none';$('gear').setAttribute('aria-expanded',on)}
-$('gear').onclick=()=>panelShow($('panel').style.display!=='block');
-document.addEventListener('pointerdown',e=>{if($('panel').style.display==='block'&&!e.target.closest('#panel,#gear'))panelShow(false)});
-addEventListener('keydown',e=>{if(e.key==='Escape')panelShow(false)});
+/* the settings are a tab of the bottom bar now (no floating gear). panelShow(true) = open that tab (used by the command palette) */
+function panelShow(on){if(on){const b=document.querySelector('.nx-modes button[data-m="set"]');if(b)b.click()}}
 
 /* ---- shadow sparks: a few slow violet / blue motes (light on the CPU; stops when hidden, when a video plays, or when switched off) ---- */
 const fx=$('fx'),cx=fx.getContext&&fx.getContext('2d');

@@ -8,15 +8,6 @@ android {
     namespace 'com.errorhub.downloader'
     compileSdk 34
 
-    signingConfigs {
-        shared {   // the same key on every build, so the Google SHA-1 never changes
-            storeFile file('errorhub.jks')
-            storePassword 'errorhub123'
-            keyAlias 'errorhub'
-            keyPassword 'errorhub123'
-        }
-    }
-
     flavorDimensions "edition"
     productFlavors {
         standard { dimension "edition" }                                  // ERROR HUB (adult content blocked)
@@ -37,9 +28,25 @@ android {
             abiFilters "arm64-v8a"   // Python 3.12 supports 64-bit only (armeabi-v7a made the build fail)
         }
     }
+    // Never ship a signing keystore or its passwords in the source ZIP.
+    // Debug builds use Android's generated debug key. Configure release signing
+    // with private CI secrets when publishing a release build.
     buildTypes {
-        debug { signingConfig signingConfigs.shared }
-        release { signingConfig signingConfigs.shared }
+        debug {}
+        release {
+            def ksPath = System.getenv("ANDROID_KEYSTORE_PATH")
+            def ksPass = System.getenv("ANDROID_KEYSTORE_PASSWORD")
+            def keyAliasEnv = System.getenv("ANDROID_KEY_ALIAS")
+            def keyPassEnv = System.getenv("ANDROID_KEY_PASSWORD")
+            if (ksPath && ksPass && keyAliasEnv && keyPassEnv) {
+                signingConfig = signingConfigs.create("ciRelease") {
+                    storeFile file(ksPath)
+                    storePassword ksPass
+                    keyAlias keyAliasEnv
+                    keyPassword keyPassEnv
+                }
+            }
+        }
     }
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17

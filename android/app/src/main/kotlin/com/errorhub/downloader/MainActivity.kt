@@ -186,6 +186,11 @@ class MainActivity : Activity() {
 
     private inner class Bridge {
         @JavascriptInterface
+        fun exit() {   // the "LEAVE" button of the 18+ screen (adult.js calls AndroidBridge.exit)
+            runOnUiThread { finishAndRemoveTask() }
+        }
+
+        @JavascriptInterface
         fun login(site: String) {
             runOnUiThread { startActivityForResult(Intent(this@MainActivity, LoginActivity::class.java).putExtra("site", site), reqLogin) }
         }

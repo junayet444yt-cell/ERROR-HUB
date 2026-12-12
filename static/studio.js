@@ -10,15 +10,23 @@ const fmtT=s=>{s=Math.max(0,s||0);const m=Math.floor(s/60),x=s-m*60;return m+':'
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 
 /* =====================================================================
-   1) FUTURISTIC DOWNLOAD SCREEN  (about 10 seconds, then the file is saved)
+   1) FUTURISTIC DOWNLOAD SCREEN  (short animation, the file is saved the moment the real transfer finishes)
    ===================================================================== */
-const DUR=10000;
+const DUR=1600;   // minimum show time of the animation (ms). It no longer holds the file back: the saved file appears as soon as the real transfer is finished.
 const STAGES=['LINK','PACK','VERIFY','SAVE'];
 const STAGE_TXT=['SECURE LINK','PACKING DATA','VERIFYING','SAVING FILE'];
 let fxBusy=false;
+const fmtB=n=>{n=+n||0;if(n>=1073741824)return (n/1073741824).toFixed(2)+' GB';if(n>=1048576)return (n/1048576).toFixed(2)+' MB';if(n>=1024)return Math.round(n/1024)+' KB';return Math.round(n)+' B'};
 async function fxDownload(d){
   if(fxBusy||!d)return;fxBusy=true;
-  const name=safeName(d.title)+'.'+(d.ext||'mp4'),size=d.size||0;
+  try{fxStart(d)}
+  catch(e){   // never leave the page stuck behind the overlay: clean up and fall back to the normal browser download
+    try{const o=document.getElementById('fxDl');if(o)o.remove()}catch(_){}
+    lock(false);fxBusy=false;try{nativeSave(d)}catch(_){}
+  }
+}
+function fxStart(d){
+  const name=safeName(d.title)+'.'+(d.ext||'mp4'),size=+d.size||0;
   const ov=E('div');ov.id='fxDl';
   ov.innerHTML='<canvas id="fxCv"></canvas><div class="fx-scan"></div><div class="fx-wrap">'+
    '<div class="fx-tag">ERROR HUB · SECURE TRANSFER</div>'+
@@ -26,77 +34,92 @@ async function fxDownload(d){
    '<div class="fx-mid"><b id="fxPct">0</b><i>%</i><small id="fxStage">INITIALIZING</small></div>'+
    '<div class="fx-ok"><svg viewBox="0 0 52 52"><path d="M13 27l9 9 17-19"/></svg></div></div>'+
    '<h3 id="fxName"></h3><p class="fx-sub" id="fxSub">PREPARING</p>'+
-   '<div class="fx-stats"><div><small>SPEED</small><b id="fxSp">--</b></div><div><small>DATA</small><b id="fxGot">--</b></div><div><small>TIME LEFT</small><b id="fxEt">10s</b></div></div>'+
+   '<div class="fx-stats"><div><small>SPEED</small><b id="fxSp">--</b><em>&nbsp;</em></div><div><small>DOWNLOADED</small><b id="fxGot">0 KB</b><em id="fxTot">&nbsp;</em></div><div><small>TIME LEFT</small><b id="fxEt">--</b><em>&nbsp;</em></div></div>'+
    '<div class="fx-steps">'+STAGES.map(s=>'<span>'+s+'</span>').join('')+'</div>'+
    '<button class="fx-x" id="fxX" type="button">CANCEL</button></div>';
   document.body.appendChild(ov);lock(true);
   const $=id=>ov.querySelector('#'+id);
   $('fxName').textContent=name;
   const steps=[...ov.querySelectorAll('.fx-steps span')];
-  /* ----- background: falling data + radial burst ----- */
-  const cv=$('fxCv'),cx=cv.getContext('2d');let W=0,H=0,dpr=Math.min(devicePixelRatio||1,2);
-  const fit=()=>{W=cv.clientWidth;H=cv.clientHeight;cv.width=W*dpr;cv.height=H*dpr;cx.setTransform(dpr,0,0,dpr,0,0)};fit();addEventListener('resize',fit);
-  const cols=Math.ceil(W/18),drops=Array.from({length:cols},()=>({y:Math.random()*-H,v:1.2+Math.random()*2.6,c:Math.random()}));
+  const setT=(el,t)=>{if(el._t!==t){el._t=t;el.textContent=t}};   // only touch the page when the text really changed (no flicker, no needless layout)
+  const elPct=$('fxPct'),elArc=$('fxArc'),elStage=$('fxStage'),elSub=$('fxSub'),elSp=$('fxSp'),elGot=$('fxGot'),elTot=$('fxTot'),elEt=$('fxEt');
+  /* ----- background: falling data + radial burst (colours read once, canvas kept light) ----- */
+  const A=cssv('--n2'),B=cssv('--n1');
+  const cv=$('fxCv'),cx=cv.getContext('2d');let W=0,H=0;const dpr=Math.min(devicePixelRatio||1,1.5);
+  const drops=[];const addDrops=()=>{const need=Math.ceil(W/18);while(drops.length<need)drops.push({y:Math.random()*-H,v:1.2+Math.random()*2.6,c:Math.random()})};
+  const fit=()=>{const w=cv.clientWidth,h=cv.clientHeight;if(!w||!h)return;if(Math.abs(w-W)<3&&Math.abs(h-H)<60&&cv.width)return;   // phone bars sliding in/out must not clear the canvas
+    W=w;H=h;cv.width=Math.round(W*dpr);cv.height=Math.round(H*dpr);cx.setTransform(dpr,0,0,dpr,0,0);addDrops()};
+  fit();let rzT=0;const onRz=()=>{clearTimeout(rzT);rzT=setTimeout(fit,160)};addEventListener('resize',onRz);
   const GL='01ABCDEF▮▯<>/\\{}';let burst=[];
-  let t0=performance.now(),cancelled=false,finished=false,pShow=0,realDone=false,realRes=null,got=0,spEma=0,lastT=t0,lastP=0;
-  const accent=()=>cssv('--n2'),acc2=()=>cssv('--n1');
-  function paintBg(now){
+  let t0=performance.now(),cancelled=false,finished=false,pShow=0,realDone=false,realRes=null,got=0,spReal=0,dispGot=0,spShow=0,lastF=t0,fr=0;
+  function paintBg(){
     cx.fillStyle='rgba(4,3,14,.22)';cx.fillRect(0,0,W,H);
     cx.font='12px monospace';
-    const a=accent(),b=acc2();
     drops.forEach((c,i)=>{
-      const x=i*18+4;cx.fillStyle=c.c>.5?a:b;cx.globalAlpha=.34+.5*Math.min(1,pShow);
+      const x=i*18+4;cx.fillStyle=c.c>.5?A:B;cx.globalAlpha=.34+.5*Math.min(1,pShow);
       cx.fillText(GL[(Math.random()*GL.length)|0],x,c.y);
-      c.y+=c.v*(1+pShow*1.4);if(c.y>H+20){c.y=Math.random()*-120;c.v=1.2+Math.random()*2.6}
+      c.y+=c.v*2*(1+pShow*1.4);if(c.y>H+20){c.y=Math.random()*-120;c.v=1.2+Math.random()*2.6}   // drawn every 2nd frame, so the step is doubled
     });cx.globalAlpha=1;
-    if(burst.length){burst.forEach(p=>{p.x+=p.vx;p.y+=p.vy;p.vx*=.985;p.vy*=.985;p.a-=.012;cx.globalAlpha=Math.max(0,p.a);cx.fillStyle=p.c;cx.beginPath();cx.arc(p.x,p.y,p.r,0,6.3);cx.fill()});
+    if(burst.length){burst.forEach(p=>{p.x+=p.vx*2;p.y+=p.vy*2;p.vx*=.97;p.vy*=.97;p.a-=.024;cx.globalAlpha=Math.max(0,p.a);cx.fillStyle=p.c;cx.beginPath();cx.arc(p.x,p.y,p.r,0,6.3);cx.fill()});
       cx.globalAlpha=1;burst=burst.filter(p=>p.a>0)}
   }
-  function doBurst(){const r=$('fxArc').ownerSVGElement.getBoundingClientRect(),x=r.left+r.width/2,y=r.top+r.height/2,cl=['#34d399',accent(),'#fff',acc2()];
-    for(let i=0;i<90;i++){const an=Math.random()*6.283,sp=2+Math.random()*7;burst.push({x,y,vx:Math.cos(an)*sp,vy:Math.sin(an)*sp,r:1+Math.random()*2.6,a:1,c:cl[i%4]})}}
-  /* ----- the real transfer runs in the background (parallel parts) ----- */
+  function doBurst(){const r=elArc.ownerSVGElement.getBoundingClientRect(),x=r.left+r.width/2,y=r.top+r.height/2,cl=['#34d399',A,'#fff',B];
+    for(let i=0;i<70;i++){const an=Math.random()*6.283,sp=2+Math.random()*6;burst.push({x,y,vx:Math.cos(an)*sp,vy:Math.sin(an)*sp,r:1+Math.random()*2.4,a:1,c:cl[i%4]})}}
+  /* ----- the real transfer runs in the background (parallel parts); got = real bytes received ----- */
   let ctl=null;
   const real=(async()=>{
-    try{const r=await N.turbo(d,{hold:true,onProg:o=>{got=o.got},bind:c=>{ctl=c}});realRes=r}catch(e){realRes={native:true}}
+    try{const r=await N.turbo(d,{hold:true,onProg:o=>{got=o.got||0;spReal=o.sp||0},bind:c=>{ctl=c}});realRes=r}catch(e){realRes={native:true}}
     realDone=true;
+    // a hidden tab pauses animation frames: do not wait for the next frame, save right away
+    if(document.hidden&&!finished&&!cancelled){pShow=1;finish()}
   })();
+  const remain=s=>s>=3600?'1h+':s>=60?Math.floor(s/60)+'m '+String(Math.round(s%60)).padStart(2,'0')+'s':Math.max(1,Math.round(s))+'s';
   /* ----- main loop ----- */
   let raf=0;
   function tick(now){
-    if(cancelled)return;
+    if(cancelled||finished)return;
+    fr++;
+    const dt=Math.min(.1,Math.max(0,(now-lastF)/1000));lastF=now;
     const el=now-t0,tp=Math.min(1,el/DUR),eased=.5-.5*Math.cos(Math.PI*tp);
-    let target=eased;if(tp>=1&&!realDone)target=Math.min(.992,pShow+.0004);   // wait for the real transfer to really finish
+    // shown bytes glide towards the REAL byte count (never backwards); when the transfer is over they land exactly on the file size
+    const goal=realDone?size:Math.min(got,size||got);
+    dispGot=Math.max(dispGot,dispGot+(goal-dispGot)*Math.min(1,dt*7));
+    if(realDone&&size-dispGot<1)dispGot=size;
+    const prog=size?Math.min(1,dispGot/size):0;
+    const target=realDone?Math.max(eased,prog):Math.min(.99,Math.max(prog,Math.min(eased,.12)));
     pShow=Math.max(pShow,Math.min(1,target));
-    if(tp>=1&&realDone)pShow=1;
-    const pct=Math.floor(pShow*100);
-    $('fxPct').textContent=pct;$('fxArc').style.strokeDasharray=(pShow*100)+' 100';
-    const si=pShow>=.85?3:pShow>=.55?2:pShow>=.25?1:0;
-    $('fxStage').textContent=tp>=1&&!realDone?'FINALIZING…':STAGE_TXT[si];
-    steps.forEach((s,i)=>{s.className=i<si?'dn':i===si?'on':''});
-    $('fxSub').textContent=tp>=1&&!realDone?'WAITING FOR LAST DATA BLOCKS':'STREAM '+(si+1)+' / 4 · ENCRYPTED';
-    const shown=size?size*pShow:0,dt=(now-lastT)/1000;
-    if(dt>.25){const inst=Math.max(0,(shown-lastP)/dt);spEma=spEma?spEma*.7+inst*.3:inst;lastT=now;lastP=shown}
-    $('fxSp').textContent=size?(spEma/1048576).toFixed(1)+' MB/s':'--';
-    $('fxGot').textContent=size?bytes(shown)+' / '+bytes(size):'--';
-    $('fxEt').textContent=tp>=1?(realDone?'0s':'…'):Math.max(1,Math.ceil((DUR-el)/1000))+'s';
-    paintBg(now);
+    if(realDone&&tp>=1)pShow=1;
+    const pct=Math.min(100,Math.floor(pShow*100+1e-6));
+    setT(elPct,String(pct));elArc.style.strokeDasharray=(pShow*100).toFixed(2)+' 100';
+    const si=pShow>=.85?3:pShow>=.55?2:pShow>=.25?1:0,waiting=tp>=1&&!realDone;
+    setT(elStage,waiting&&pShow>=.99?'FINALIZING…':STAGE_TXT[si]);
+    steps.forEach((s,i)=>{const c=i<si?'dn':i===si?'on':'';if(s._c!==c){s._c=c;s.className=c}});
+    setT(elSub,waiting&&pShow>=.99?'WAITING FOR LAST DATA BLOCKS':'STREAM '+(si+1)+' / 4 · ENCRYPTED');
+    // speed and time left from the real transfer
+    spShow+=((realDone?0:spReal)-spShow)*Math.min(1,dt*4);
+    setT(elSp,(!realDone&&spShow>20480)?(spShow/1048576).toFixed(1)+' MB/s':'--');
+    setT(elGot,fmtB(dispGot));
+    setT(elTot,size?'of '+fmtB(size):'\u00a0');
+    setT(elEt,realDone?'0s':(spShow>20480&&size?remain(Math.max(0,size-got)/spShow):'--'));
+    if((fr&1)===0)paintBg();
     if(pShow>=1&&realDone){finish();return}
     raf=requestAnimationFrame(tick);
   }
   async function finish(){
-    if(finished)return;finished=true;
-    $('fxPct').textContent=100;$('fxArc').style.strokeDasharray='100 100';steps.forEach(s=>s.className='dn');
+    if(finished)return;finished=true;cancelAnimationFrame(raf);
+    setT(elPct,'100');elArc.style.strokeDasharray='100 100';steps.forEach(s=>s.className='dn');
+    setT(elGot,fmtB(size||dispGot));setT(elTot,'SAVED');setT(elEt,'0s');setT(elSp,'OK');
     try{
       const r=realRes||{};
       if(r.blob)saveBlob(r.blob,r.name||name);else nativeSave(d);
     }catch(e){try{nativeSave(d)}catch(_){}}
     ov.classList.add('ok');doBurst();done('Saved: '+name);
-    $('fxSub').textContent='DOWNLOAD COMPLETE';$('fxStage').textContent='';$('fxEt').textContent='0s';$('fxSp').textContent='OK';
+    setT(elSub,'DOWNLOAD COMPLETE');setT(elStage,'');
     $('fxX').textContent='DONE';
-    const fall=()=>{if(!ov.isConnected)return;paintBg(performance.now());requestAnimationFrame(fall)};fall();
+    let n=0;const fall=()=>{if(!ov.isConnected)return;if((n++&1)===0)paintBg();requestAnimationFrame(fall)};fall();
     setTimeout(close,3600);
   }
-  function close(){if(!ov.isConnected)return;removeEventListener('resize',fit);ov.classList.add('out');setTimeout(()=>{ov.remove();lock(false);fxBusy=false},420)}
+  function close(){if(!ov.isConnected)return;removeEventListener('resize',onRz);clearTimeout(rzT);ov.classList.add('out');setTimeout(()=>{ov.remove();lock(false);fxBusy=false},420)}
   $('fxX').onclick=()=>{
     if(finished){close();return}
     cancelled=true;cancelAnimationFrame(raf);if(ctl)ctl.cancel();toast('Download cancelled');close();

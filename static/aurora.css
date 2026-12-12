@@ -40,9 +40,8 @@ main{padding-bottom:128px!important}
 .dock button:active{transform:scale(.92)}
 .dock button.on{color:#fff;background:linear-gradient(135deg,var(--n1,#7c3aed),var(--n3,#4f46e5));box-shadow:0 10px 24px -8px var(--n1,#7c3aed)}
 body.kb .dock{display:none}
-#gear{bottom:calc(88px + env(safe-area-inset-bottom,0px))!important;right:14px!important;width:46px!important;height:46px!important;font-size:20px!important}
-#adPanic{bottom:calc(88px + env(safe-area-inset-bottom,0px))!important}
-@media (min-width:760px){.dock{width:520px}}
+@media (min-width:760px){.dock{width:560px}}
+@media (max-width:480px){.dock{width:96vw;padding:5px 4px;gap:0}.dock button{height:52px;font-size:7.5px;letter-spacing:.02em;border-radius:18px}.dock button svg{width:19px;height:19px}html[lang=bn] .dock button{font-size:8.5px}}
 
 /* Bengali */
 html[lang=bn] *{letter-spacing:normal!important}

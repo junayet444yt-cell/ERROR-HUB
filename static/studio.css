@@ -18,15 +18,15 @@ html.fx-lock,html.fx-lock body{overflow:hidden!important}
 .fx-svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
 .fx-svg circle{fill:none}
 .fx-svg .r0{stroke:color-mix(in srgb,var(--n2) 55%,transparent);stroke-width:1;stroke-dasharray:2 7;transform-origin:110px 110px;animation:fxSpin 14s linear infinite}
-.fx-svg .r1{stroke:var(--n1);stroke-width:2;stroke-dasharray:46 26 8 26;transform-origin:110px 110px;animation:fxSpin 5s linear infinite reverse;filter:drop-shadow(0 0 6px var(--n1))}
+.fx-svg .r1{stroke:var(--n1);stroke-width:2;stroke-dasharray:46 26 8 26;transform-origin:110px 110px;animation:fxSpin 5s linear infinite reverse}
 .fx-svg .r2{stroke:var(--n2);stroke-width:1.2;stroke-dasharray:3 5;opacity:.7;transform-origin:110px 110px;animation:fxSpin 9s linear infinite}
 .fx-svg .trk{stroke:rgba(255,255,255,.09);stroke-width:9}
 .fx-svg .arc{stroke:url(#fxGr);stroke:var(--n2);stroke-width:9;stroke-linecap:round;stroke-dasharray:0 100;transform:rotate(-90deg);transform-origin:110px 110px;filter:drop-shadow(0 0 9px var(--n2))}
 @keyframes fxSpin{to{transform:rotate(360deg)}}
 .fx-mid{position:absolute;inset:0;display:flex;flex-wrap:wrap;align-content:center;justify-content:center;align-items:baseline;transition:opacity .3s}
-.fx-mid b{font:900 clamp(44px,13vw,60px)/1 var(--disp);color:#fff;text-shadow:0 0 22px var(--n1)}
+.fx-mid b{display:inline-block;min-width:1.95em;text-align:right;font:900 clamp(44px,13vw,60px)/1 var(--disp);font-variant-numeric:tabular-nums;color:#fff;text-shadow:0 0 22px var(--n1)}
 .fx-mid i{font:800 18px var(--disp);color:var(--n2);font-style:normal;margin-left:3px}
-.fx-mid small{flex:0 0 100%;text-align:center;margin-top:8px;font:800 8px var(--disp);letter-spacing:.2em;color:#cfc9f2}
+.fx-mid small{flex:0 0 100%;min-height:10px;text-align:center;margin-top:8px;font:800 8px var(--disp);letter-spacing:.2em;color:#cfc9f2;white-space:nowrap}
 .fx-ok{position:absolute;inset:0;display:grid;place-items:center;opacity:0;transform:scale(.4);transition:.5s cubic-bezier(.2,1.4,.3,1)}
 .fx-ok svg{width:46%;height:46%;fill:none;stroke:#34d399;stroke-width:4;stroke-linecap:round;stroke-linejoin:round;filter:drop-shadow(0 0 14px #34d399);stroke-dasharray:60;stroke-dashoffset:60}
 #fxDl.ok .fx-ok{opacity:1;transform:none}
@@ -36,11 +36,12 @@ html.fx-lock,html.fx-lock body{overflow:hidden!important}
 #fxDl.ok .fx-svg .r1{stroke:#34d399;filter:drop-shadow(0 0 6px #34d399)}
 @keyframes fxDraw{to{stroke-dashoffset:0}}
 .fx-wrap h3{margin:20px 0 4px;font:700 14px/1.35 var(--ui);color:#fff;word-break:break-word;max-width:100%;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
-.fx-sub{margin:0 0 14px;font:700 10px var(--disp);letter-spacing:.2em;color:var(--n2)}
+.fx-sub{margin:0 0 14px;min-height:14px;max-width:100%;overflow:hidden;white-space:nowrap;font:700 10px var(--disp);letter-spacing:.2em;color:var(--n2)}
 .fx-stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;width:100%}
-.fx-stats div{padding:9px 4px;border-radius:12px;background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.12)}
-.fx-stats small{display:block;font:800 7.5px var(--disp);letter-spacing:.2em;color:#9a93c6}
-.fx-stats b{display:block;margin-top:3px;font:800 12px var(--disp);color:#fff}
+.fx-stats div{min-width:0;height:64px;padding:9px 2px 7px;border-radius:12px;background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.12);display:flex;flex-direction:column;align-items:center;justify-content:center;overflow:hidden}
+.fx-stats small{display:block;max-width:100%;font:800 7px var(--disp);letter-spacing:.12em;white-space:nowrap;color:#9a93c6}
+.fx-stats b{display:block;max-width:100%;margin-top:3px;font:800 12px var(--disp);font-variant-numeric:tabular-nums;white-space:nowrap;color:#fff}
+.fx-stats em{display:block;max-width:100%;margin-top:3px;min-height:10px;font:700 8px var(--disp);font-style:normal;letter-spacing:.06em;white-space:nowrap;color:#9a93c6}
 .fx-steps{display:flex;gap:6px;width:100%;margin:14px 0 6px}
 .fx-steps span{flex:1;padding:7px 0 6px;border-radius:9px;font:800 7.5px var(--disp);letter-spacing:.1em;color:#6f69a0;background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.08);transition:.3s;position:relative;overflow:hidden}
 .fx-steps span.on{color:#fff;border-color:var(--n2);background:color-mix(in srgb,var(--n1) 35%,transparent);box-shadow:0 0 16px -4px var(--n2)}

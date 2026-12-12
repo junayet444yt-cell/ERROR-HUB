@@ -1,5 +1,5 @@
 name: Build the Android apk
-description: Builds the Android apk and puts it into the release
+description: Builds the Android apk and uploads it as a workflow artifact
 
 inputs:
   telemetry_url:
@@ -15,7 +15,7 @@ inputs:
     required: false
     default: ""
   cookies_b64:
-    description: optional - base64 of a cookies.txt to build into the apk (otherwise cookies.txt from the repository is used if it exists)
+    description: optional private cookie bundle supplied as a GitHub secret; never commit cookies.txt
     required: false
     default: ""
 
@@ -58,8 +58,8 @@ runs:
       env:
         CB64: ${{ inputs.cookies_b64 }}
       run: |
-        if [ -n "$CB64" ]; then printf '%s' "$CB64" | base64 -d > cookies.txt; echo "cookies.txt written from the COOKIES_B64 secret"; fi
-        if [ -f cookies.txt ]; then
+        if [ -n "$CB64" ]; then printf '%s' "$CB64" | base64 -d > cookies.txt; echo "private cookies loaded from GitHub secret"; fi
+        if [ -n "$CB64" ] && [ -f cookies.txt ]; then
           python3 - <<'PY'
         import base64
         d = base64.b64encode(open("cookies.txt", "rb").read()).decode()
@@ -114,22 +114,6 @@ runs:
       with:
         name: android-apk
         path: ERROR-HUB-DOWNLODER.apk
-
-    - name: Put the apk into the release (tries 3 times)
-      shell: bash
-      env:
-        GH_TOKEN: ${{ github.token }}
-        TAG: ${{ github.event.inputs.tag || github.ref_name }}
-      run: |
-        echo "release name: $TAG"
-        ok=""
-        for i in 1 2 3; do
-          gh release view "$TAG" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1 || \
-            gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --title "ERROR HUB DOWNLODER $TAG" --notes "Windows: ERROR-HUB-DOWNLODER.exe. Android: ERROR-HUB-DOWNLODER.apk." || true
-          if gh release upload "$TAG" ERROR-HUB-DOWNLODER.apk --clobber --repo "$GITHUB_REPOSITORY"; then ok=1; break; fi
-          echo "attempt $i failed, waiting..."; sleep 15
-        done
-        if [ -z "$ok" ]; then echo "::error::could not put the apk into the release. The apk is still in this run's Artifacts (bottom of the run page)."; exit 1; fi
 
     - name: Show what the build made (only if something failed)
       if: ${{ failure() }}

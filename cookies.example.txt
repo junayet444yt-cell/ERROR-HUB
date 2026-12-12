@@ -1,0 +1,4 @@
+# Optional Netscape-format cookie file for a private, self-hosted instance.
+# Do not put real account cookies in this example file or commit them to Git.
+# Use the app's official in-app login where supported, or configure a private
+# cookie secret in your own deployment. Session cookies are equivalent to passwords.

@@ -9,8 +9,8 @@ const ST=(k,d)=>{try{const v=localStorage.getItem(k);return v==null?d:v}catch(e)
 const bar=document.querySelector('.nx-modes');
 if(bar){
   const IC={single:'<path d="M3 11l9-8 9 8v9a2 2 0 0 1-2 2h-4v-6H9v6H5a2 2 0 0 1-2-2z"/>',batch:'<path d="M12 3 2 8l10 5 10-5z"/><path d="m2 13 10 5 10-5"/>',hist:'<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
-    prof:'<circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/>',lib:'<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',hud:'<path d="M3 12h4l3-8 4 16 3-8h4"/>'};
-  const LB={single:'HOME',batch:'BATCH',hist:'HISTORY',prof:'PROFILE',lib:'FILES',hud:'SYSTEM'};
+    prof:'<circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/>',lib:'<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',hud:'<path d="M3 12h4l3-8 4 16 3-8h4"/>',set:'<path d="M4 6h9M19 6h1M4 12h3M13 12h7M4 18h11M21 18h-1"/><circle cx="16" cy="6" r="2.4"/><circle cx="10" cy="12" r="2.4"/><circle cx="17.5" cy="18" r="2.4"/>'};
+  const LB={single:'HOME',batch:'BATCH',hist:'HISTORY',prof:'PROFILE',lib:'FILES',hud:'SYSTEM',set:'SETTINGS'};
   const dock=E('nav','dock');dock.setAttribute('aria-label','Pages');
   bar.querySelectorAll('button[data-m]').forEach(ob=>{
     const k=ob.dataset.m,b=E('button',null,'<svg viewBox="0 0 24 24" aria-hidden="true">'+(IC[k]||IC.single)+'</svg><span>'+(LB[k]||k.toUpperCase())+'</span>');

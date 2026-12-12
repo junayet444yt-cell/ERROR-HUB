@@ -69,6 +69,7 @@ drawScan();
 const modes=E('nav','nx-modes');modes.setAttribute('aria-label','Mode');
 const MD=[['single','SINGLE'],['batch','BATCH'],['hist','HISTORY'],['prof','PROFILE'],['hud','SYSTEM']];
 if(hasLib)MD.splice(4,0,['lib','FILES']);
+MD.push(['set','SETTINGS']);
 MD.forEach(([k,l])=>{const b=E('button');b.type='button';b.dataset.m=k;b.textContent=l;b.onclick=()=>setMode(k);modes.appendChild(b)});
 const kb=E('button','nx-k');kb.type='button';kb.textContent='⌘K';kb.title='Command palette (Ctrl+K)';kb.onclick=()=>openPal();modes.appendChild(kb);
 g('card').before(modes);
@@ -94,6 +95,7 @@ function addHist(d){
 const hist=E('section','sys nx-pane nx-card');hist.id='nxHist';
 hist.innerHTML='<div class="in"><p class="cap">History</p><input class="nx-in" id="nxHq" placeholder="Search your history…" aria-label="Search history"><div class="nx-row"><button class="nx-btn" id="nxHx" type="button">EXPORT</button><button class="nx-btn dng" id="nxHc" type="button">CLEAR ALL</button></div><div class="nx-list" id="nxHl"></div><p class="nx-sub">Saved only in this browser. Videos stay on the server for a short time, so RE-FETCH gets a fresh copy.</p></div>';
 g('card').after(hist);
+g('card').after(g('panel'));   // the settings panel is a normal page now (tab SETTINGS of the bottom bar)
 function renderHist(){
   const q=(g('nxHq').value||'').toLowerCase(),box=g('nxHl');box.textContent='';
   const L=H.filter(h=>!q||(h.title||'').toLowerCase().includes(q)||(h.u||'').toLowerCase().includes(q));
@@ -504,7 +506,7 @@ async function fetchOne(it){
     catch(e){it.s='bad';it.err='No connection';return}
     if(r.status===401){g('lock').style.display='grid';it.s='bad';it.err='Password needed';B.stop=true;return}
     if(d.auth_required){openMail();it.s='q';B.stop=true;return}
-    if(d.adult_required){it.s='bad';it.err='Needs the 18+ check: use the SINGLE page for this link';return}
+    if(d.adult_required){it.s='bad';it.err=d.signin_required?'Sign in to download 18+ videos (use the SINGLE page to sign in)':'Needs the 18+ check: use the SINGLE page for this link';return}
     if(r.status===429||(r.status===503&&/busy|storage/i.test(d.error||''))){
       const w=r.status===429?45:20;for(let s=w;s>0&&!B.stop;s--){it.note='Waiting '+s+'s (server limit)…';renderBatch();await sleep(1000)}it.note='';continue}
     if(!r.ok){it.s='bad';it.err=d.error||'Failed';return}

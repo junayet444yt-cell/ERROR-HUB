@@ -1,3 +1,38 @@
+ERROR HUB - V67 CHANGES (on top of V66)
+=======================================
+* DOWNLOAD SCREEN (after you press Download) fixed:
+  - DOWNLOADED shows the REAL megabytes received (2 decimals) and "of <exact file size>"; it ends on the exact size. Before it was only the animation percent times the size.
+  - Speed and time left come from the real transfer. The ring / percent follow the real bytes (smooth, never jumps back).
+  - No more blinking: fixed-size number boxes (nothing changes width/height), text is only touched when it really changes,
+    the canvas is no longer cleared when the phone's address bar slides in/out, colours are read once, lighter canvas, no filter on the spinning ring.
+  - If anything goes wrong the screen closes itself and the normal download starts (it can no longer get stuck so that the next click does nothing).
+  - If the browser tab is in the background when the transfer ends, the file is saved immediately.
+
+ERROR HUB - V66 CHANGES (on top of V65)
+=======================================
+* SETTINGS are now a tab of the bottom bar ("SETTINGS", last icon). The floating round gear button (bottom right) is gone.
+  The tab shows the same options as before (look, transparency, blur, theme, language, backup, account / sign out, shortcuts...).
+  The command palette entry "Open settings" opens this tab too.
+* REMOVED: the round X panic button (bottom left) and the calculator screen behind it, including its switch in the 18+ settings.
+  PIN lock, private mode and the 18+ checks are unchanged.
+
+ERROR HUB - V65 FIXES (on top of V64, nothing removed)
+======================================================
+* 18+ SIGN-IN: on the public web server an 18+ link now first asks "Sign in to download 18+ videos" (Google or e-mail code), then the
+  "Are you 18+?" tick. Needs Google (GOOGLE_CLIENT_ID) or the e-mail Worker. Turn off with ADULT_NEED_SIGNIN=0.
+  Not applied in the Windows EXE / Android APK (your own device) and never when no sign-in method exists. Content with minors stays blocked everywhere.
+* SIGN-IN AFTER LOADING: when the opening screen is gone the sign-in window is offered once per visit (not in the phone app).
+* QUALITY: the yt-dlp format list now takes a separate best video + best audio (full 1080p) BEFORE ready-made single files
+  (on YouTube those are only 360p/720p). Before, some videos fell back to 360p/720p although 1080p existed.
+* FASTER SAVE: "Enhance to 1080p" is now OFF by default (it re-renders the video with ffmpeg and takes minutes). Tick it only when you want it.
+  The download screen no longer waits a fixed 10 seconds: the file is saved when the real transfer is finished (short animation only).
+* SECURITY: the "I am 18+" flag was stored per worker thread and could stay switched on for the next request of ANOTHER visitor. It is reset on every request now.
+* ANDROID: AndroidBridge.exit() was missing (LEAVE button of the 18+ screen); added.
+* PC GOOGLE SIGN-IN: Google only accepts the exact addresses listed in Google Cloud > Credentials > your Web client > Authorized JavaScript origins.
+  Add ALL of these:  http://localhost:47821  http://localhost:47822  http://localhost:47823  http://localhost:47824  http://localhost:47825  http://localhost:47826  http://localhost:47827  http://localhost:47828
+  (use localhost, NOT 127.0.0.1) and your site address https://YOUR-APP.onrender.com . Changes can take a few minutes to start working.
+  Until then the e-mail code login works on PC (needs the Worker, see admin-worker/EMAIL-SETUP.txt).
+
 ERROR HUB DOWNLODER - public-ready version
 =======================================
 
@@ -13,14 +48,13 @@ Button 'Find files in link' under Get Video. The app opens the link, follows red
 hidden ?url=... targets and saves the real file. If several files are found you get a list (apps first). A link that already ends in .apk/.zip/... is saved directly.
 It cannot pass captchas, paywalls or logins by itself: for those use your own cookies (below).
 
-COOKIES BUILT INTO THE APPS
-The file cookies.txt in the repository root is packed into the EXE and the APK, and used for every site (each cookie is sent only to its own site).
-WARNING: cookies are login sessions. Anybody who gets your EXE/APK can read them. Keep the GitHub repository PRIVATE and do not share the built files.
-Safer: delete cookies.txt from the repository and add it as a GitHub secret named COOKIES_B64 (base64 of the file); the build then packs it without storing it in the repo.
-Windows: a cookies.txt placed next to the exe always wins over the built-in one. Android: Settings > Login adds newer cookies on top of the built-in ones.
+LOGIN AND PRIVATE SESSION DATA
+Android Settings > Login supports the listed social-site logins and TeraBox. TeraBox opens its official sign-in page; any Google sign-in is completed by TeraBox itself. ERROR HUB never asks for your Gmail password. TeraBox cookies are stored locally on the phone and are used only for matching TeraBox domains.
+Do NOT commit cookies.txt, terabox.txt, .env files, signing keys or account session data. The source bundle intentionally contains no personal cookies or Android signing keystore. For a private server, configure any required session data using private deployment secrets; never publish an APK/EXE containing your personal login cookies.
+TeraBox can still reject a share because it is private, expired, region-restricted, over quota, or blocked from the server IP. The app does not bypass DRM, CAPTCHA, paywalls, private-share permissions or access controls. ERROR HUB Google sign-in and TeraBox account sign-in are separate.
 
-Gear button (bottom right) > "Add background video" plays a video from your own device behind the page (not uploaded anywhere).
-Background: gear button (bottom right) = blur slider, darkness and floating embers.
+SETTINGS
+The settings panel provides download-card and progress-bar transparency, blur, darkness and visual effects. The old background photo/video picker is removed; no photo or video is uploaded as a background.
 
 NEW: FUTURISTIC DOWNLOAD + VIDEO STUDIO
 - DOWNLOAD button: a full-screen futuristic transfer screen (about 10 seconds: secure link, packing, verifying, saving), then the file is saved and a success animation plays.
@@ -60,7 +94,8 @@ SECRET_KEY       long random text, keeps sign-ins valid after restart
 PROXY_URL        proxy for sites that block the server, e.g. socks5://user:pass@host:port
 BLOCKED_SITES   comma list of ADDITIONAL blocked sites (Reddit and adult sites are always blocked)
 COOKIES_B64      Instagram login cookies (base64 of cookies.txt) - or upload cookies.txt
-TERABOX_COOKIE  Terabox share links (any file type). Value of the 'ndus' cookie of a free Terabox account. Needed when Terabox asks for a login before it gives the download link. Windows EXE: put a file named terabox.txt (just that cookie value inside) next to the exe
+TERABOX_COOKIE  Optional private TeraBox session cookie ('ndus') for a self-hosted/private server when TeraBox explicitly requires it. Never publish or commit this value. Android: Settings > Login > TeraBox opens the official TeraBox sign-in page and stores its session on that phone. Windows EXE: use a private terabox.txt beside the EXE only on your own device.
+TeraBox sign-in is separate from ERROR HUB / Google sign-in. The Android in-app TeraBox button opens the official TeraBox site and stores the authorized session locally on that phone; it never collects Gmail credentials. A TeraBox account, region, share permission, quota, or server-IP restriction can still prevent a download. Do not bypass DRM, private-share permissions, CAPTCHA or access controls.
 KEEPALIVE_URL    only if not on Render; Render fills it automatically
 USE_COOKIES      set to 1 to use cookies.txt (do NOT use your personal cookies on a public site)
 
@@ -271,7 +306,7 @@ Run Actions > "Build apps" as usual. Nothing else to set up.
 - First start: "I am 18 or older" screen. Everything runs on the phone itself (no server needed).
 - Saves to the phone: Downloads/18+ Downloader.
 - PIN lock (Settings gear > 18+ privacy), asked at every start and after the app was in the background for 30 s.
-- Panic button (round X, bottom left): the screen turns into a working calculator. Hold the number display for 1.5 s to come back.
+- (The round X panic button and its calculator screen were removed in V66.)
 - Private mode (on by default): no download history is kept. Screenshots are blocked and the app is hidden in the recent-apps list.
 - ALWAYS blocked, in every edition: anything that involves minors (words and ages in the link, title, description, tags or page) and rape / incest / non-consent words.
 - On a server (Render, PC) you can get the same edition with the setting ERRORHUB_EDITION = adult (only do this for a private site).

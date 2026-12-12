@@ -1,4 +1,4 @@
-/* ===== Universal 18+ Downloader edition: age gate, PIN lock, panic screen, private mode =====
+/* ===== Universal 18+ Downloader edition: age gate, PIN lock, private mode =====
    Only does something when the server says edition = "adult" (the separate 18+ phone app). */
 (function(){
 'use strict';
@@ -61,32 +61,6 @@ async function setPin(){
   set('ad18pin',await sha(a));unlocked=true;refreshPanel();
 }
 
-/* panic screen: looks like a plain calculator, hold the number display for 1.5 s to come back */
-function panic(){
-  if(document.querySelector('.ad-calc'))return;
-  const c=E('div','ad-calc','<div class="h">Calculator</div><div class="d">0</div><div class="k"></div>');document.body.appendChild(c);
-  const d=c.querySelector('.d'),k=c.querySelector('.k');let a=null,op=null,cur='0',fresh=true;
-  const fmt=n=>String(Math.round(n*1e9)/1e9);
-  const calc=(x,y,o)=>o==='+'?x+y:o==='−'?x-y:o==='×'?x*y:o==='÷'?(y?x/y:0):y;
-  const keys=['C','±','%','÷','7','8','9','×','4','5','6','−','1','2','3','+','0','.','⌫','='];
-  keys.forEach(t=>{const b=E('button',/[÷×−+=]/.test(t)?'o':/[C±%]/.test(t)?'f':'',t);b.type='button';b.onclick=()=>{
-    if(/\d/.test(t)){cur=fresh?t:(cur==='0'?t:cur+t);fresh=false}
-    else if(t==='.'){if(fresh){cur='0.';fresh=false}else if(!cur.includes('.'))cur+='.'}
-    else if(t==='C'){a=null;op=null;cur='0';fresh=true}
-    else if(t==='⌫'){cur=cur.length>1?cur.slice(0,-1):'0'}
-    else if(t==='±'){cur=fmt(-parseFloat(cur))}
-    else if(t==='%'){cur=fmt(parseFloat(cur)/100)}
-    else{const v=parseFloat(cur);if(a!==null&&op&&!fresh)cur=fmt(calc(a,v,op));a=parseFloat(cur);op=t==='='?null:t;fresh=true}
-    d.textContent=cur;d.style.fontSize=cur.length>9?'40px':'64px'};k.appendChild(b)});
-  let timer=0;const start=()=>{timer=setTimeout(async()=>{c.remove();unlocked=false;await lock(true)},1500)},stop=()=>clearTimeout(timer);
-  d.addEventListener('pointerdown',start);['pointerup','pointerleave','pointercancel'].forEach(e=>d.addEventListener(e,stop));
-}
-function panicBtn(){
-  let b=g('adPanic');const on=get('adPanic','1')==='1';
-  if(!on){if(b)b.remove();return}
-  if(b)return;b=E('button',null,'✕');b.id='adPanic';b.type='button';b.setAttribute('aria-label','Hide the screen');b.onclick=panic;document.body.appendChild(b);
-}
-
 let rows=null;
 function refreshPanel(){if(!rows)return;rows.querySelector('#adPinS').textContent=get('ad18pin','')?'PIN is ON':'PIN is OFF'}
 function settings(){
@@ -94,13 +68,11 @@ function settings(){
   rows=E('div');rows.id='adSet';
   rows.innerHTML='<p class="cap" style="margin-top:20px">18+ privacy</p>'+
    '<div class="row"><span>Private mode (no history is kept)</span><input id="adPriv" type="checkbox"></div>'+
-   '<div class="row"><span>Panic button (hides the screen)</span><input id="adPan" type="checkbox"></div>'+
    '<div class="row"><span id="adPinS">PIN is OFF</span></div>'+
    '<div class="btns" style="margin-top:12px"><button class="pbtn" id="adSetPin" type="button">Set / change PIN</button><button class="pbtn" id="adNoPin" type="button">Remove PIN</button><button class="pbtn" id="adLockNow" type="button">Lock now</button></div>'+
    '<p class="hint" style="margin-top:10px">Videos are saved in Downloads/18+ Downloader on this phone. The app hides itself in the recent-apps list and blocks screenshots.</p>';
   p.appendChild(rows);
   const pv=rows.querySelector('#adPriv');pv.checked=get('nxPriv','1')==='1';pv.onchange=()=>set('nxPriv',pv.checked?'1':'0');
-  const pn=rows.querySelector('#adPan');pn.checked=get('adPanic','1')==='1';pn.onchange=()=>{set('adPanic',pn.checked?'1':'0');panicBtn()};
   rows.querySelector('#adSetPin').onclick=setPin;
   rows.querySelector('#adNoPin').onclick=async()=>{const h=get('ad18pin','');if(!h)return;const o=await keypad('CURRENT PIN','Enter it to remove the lock',true);if(o&&await sha(o)===h){del('ad18pin');refreshPanel()}else if(o)alert('Wrong PIN.')};
   rows.querySelector('#adLockNow').onclick=async()=>{if(!get('ad18pin','')){alert('Set a PIN first.');return}await lock(true)};
@@ -111,7 +83,7 @@ async function boot(){
   await gate();
   if(!get('ad18pin','')&&get('ad18asked','')!=='1'){set('ad18asked','1')}
   await lock(true);
-  settings();panicBtn();
+  settings();
   let hiddenAt=0;
   document.addEventListener('visibilitychange',()=>{if(document.hidden)hiddenAt=Date.now();else if(get('ad18pin','')&&hiddenAt&&Date.now()-hiddenAt>30000){unlocked=false;lock(true)}});
 }

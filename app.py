@@ -92,6 +92,13 @@ lock = threading.Lock()
 slots = threading.BoundedSemaphore(MAX_JOBS)
 
 
+@app.before_request
+def reset_request_flags():
+    """_ctx is thread-local and gunicorn re-uses threads: without this reset an 'I am 18+' tick from ONE visitor could leak into the
+    next request handled by the same thread (e.g. /api/alt)."""
+    _ctx.adult_ok = False
+
+
 @app.after_request
 def security_headers(r):
     r.headers["X-Content-Type-Options"] = "nosniff"
@@ -166,6 +173,26 @@ def minor_info(info):
     parts = [info.get("title"), str(info.get("description") or "")[:800], info.get("uploader"), info.get("channel"), info.get("webpage_url"),
              " ".join(str(x) for x in (info.get("tags") or [])[:40]), " ".join(str(x) for x in (info.get("categories") or [])[:20])]
     return minor_text(" ".join(str(x) for x in parts if x))
+
+
+# On the PUBLIC web server, 18+ downloads also need a signed-in account (Google or e-mail code). ADULT_NEED_SIGNIN=0 turns this off.
+# It is never applied on your own device (Windows EXE / Android APK / 18+ edition) or when no sign-in method is set up at all.
+ADULT_NEED_SIGNIN = os.environ.get("ADULT_NEED_SIGNIN", "1") != "0"
+ADULT_SIGNIN_MSG = "Sign in to download 18+ videos"
+
+
+def adult_signin_needed():
+    """True when this request is for 18+ content, sign-in is required for it, and the person is not signed in yet."""
+    try:
+        return bool(ADULT_NEED_SIGNIN and not ADULT_OPEN and (GOOGLE_ON or EMAIL_ON) and not auth_email())
+    except Exception:
+        return False
+
+
+def adult_reply():
+    """The answer for an 18+ link that is not allowed (yet): asks for sign-in first, then for the 'I am 18+' tick."""
+    need = adult_signin_needed()
+    return jsonify(error=ADULT_SIGNIN_MSG if need else ADULT_MSG, adult_required=True, signin_required=need), 403
 
 
 def adult_allowed():
@@ -553,7 +580,7 @@ def unpack(src):
     return "\n".join(out)
 
 
-_COOKIE_SITES = ("instagram.com", "twitter.com", "x.com", "youtube.com", "youtu.be", "facebook.com", "fb.watch", "reddit.com", "redd.it")
+_COOKIE_SITES = ("instagram.com", "twitter.com", "x.com", "youtube.com", "youtu.be", "facebook.com", "fb.watch", "reddit.com", "redd.it", "terabox.com", "terabox.app", "1024terabox.com", "1024tera.com", "teraboxapp.com")
 _cj = {"k": None, "rows": []}
 
 
@@ -837,8 +864,10 @@ def build_format(q, has_ffmpeg):
         return "bv*+ba/b"
     if int(q) > 1080:   # 1440p / 4K only exist as VP9/AV1 (not mp4)
         return "bv*[height<=%s]+ba/b[height<=%s]/bv*+ba/b" % (q, q)
-    return ("bv*%(h)s[ext=mp4]+ba[ext=m4a]/b%(h)s[ext=mp4]/bv*%(h)s+ba/b%(h)s/"
-            "bv*[ext=mp4]+ba[ext=m4a]/b[ext=mp4]/bv*+ba/b") % {"h": h}
+    # Order matters: a separate best video + best audio (full 1080p) comes BEFORE any ready-made single file, because on YouTube
+    # the ready-made mp4 files are only 360p / 720p. mp4/m4a is preferred (plays everywhere), then any codec (VP9 / AV1) at the same height.
+    return ("bv*%(h)s[ext=mp4]+ba[ext=m4a]/bv*%(h)s+ba/b%(h)s[ext=mp4]/b%(h)s/"
+            "bv*+ba/b") % {"h": h}
 
 
 def _ydl(url, vid, headers=None, yt_clients=None, quality="1080", fmt=None):
@@ -1810,7 +1839,7 @@ def alt():
         except Exception as e:
             drop(vid)
             return jsonify(error="Could not get that video: " + re.sub(r"\s+", " ", str(e).replace("ERROR: ", ""))[:160]), 400
-        return reply(vid, info, item["alts"], item.get("host", ""), "1080", enhance=(b.get("enhance", True) is not False))
+        return reply(vid, info, item["alts"], item.get("host", ""), "1080", enhance=(b.get("enhance") is True))
     finally:
         slots.release()
 
@@ -1918,7 +1947,7 @@ def fetch():
     if not auth_ok():
         return jsonify(error="Please sign in first.", auth_required=True), 403
     body = request.get_json(silent=True) or {}
-    _ctx.adult_ok = bool(body.get("adult_ok"))
+    _ctx.adult_ok = bool(body.get("adult_ok")) and not adult_signin_needed()
     url = str(body.get("url") or "").strip()
     m_link = re.search(r"https?://[^\s<>\"']+", url, re.I)      # a whole sentence was pasted: take the link out of it
     if m_link:
@@ -1936,7 +1965,7 @@ def fetch():
     if BLOCKED and is_blocked(url):
         return jsonify(error=BLOCK_MSG), 403
     if adult_url(url) and not adult_allowed():
-        return jsonify(error=ADULT_MSG, adult_required=True), 403
+        return adult_reply()
     if not rate_ok("fetch"):
         return jsonify(error="Too many requests. Please wait a few minutes and try again."), 429
     url = re.sub(r"^(https?://)(?:www\.|mobile\.|m\.)?(?:fxtwitter|vxtwitter|fixupx|fixvx|twittpr)\.com", r"\1x.com", url, flags=re.I)
@@ -1951,9 +1980,9 @@ def fetch():
     if (BLOCKED and is_blocked(url)) or False:   # a short link may have turned into a blocked site
         return jsonify(error=BLOCK_MSG), 403
     if adult_url(url) and not adult_allowed():
-        return jsonify(error=ADULT_MSG, adult_required=True), 403
+        return adult_reply()
     quality = pick_quality(body.get("quality"))
-    want_hd = body.get("enhance", True) is not False   # "Enhance to 1080p" switch (on by default)
+    want_hd = body.get("enhance") is True   # "Enhance to 1080p" switch: OFF by default (re-encoding is slow and changes the picture); the page sends true when ticked
     ref_in = str(body.get("referer") or "").strip()
     if ref_in and (len(ref_in) > 2000 or not url_is_safe(ref_in)):
         ref_in = ""
@@ -2101,7 +2130,7 @@ def fetch():
     except AdultBlocked as ab:
         drop(vid)
         track("fetch_fail", site_of(url), "adult_asked")
-        return jsonify(error=ADULT_MSG, adult_required=True), 403
+        return adult_reply()
     finally:
         slots.release()
 

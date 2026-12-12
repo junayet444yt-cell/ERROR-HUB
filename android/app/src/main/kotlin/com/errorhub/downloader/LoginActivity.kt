@@ -27,7 +27,10 @@ class LoginActivity : Activity() {
         "instagram" to "https://www.instagram.com/accounts/login/",
         "facebook" to "https://m.facebook.com/login/",
         "reddit" to "https://www.reddit.com/login/",
-        "x" to "https://x.com/i/flow/login"
+        "x" to "https://x.com/i/flow/login",
+        // Use TeraBox's official sign-in page; Google sign-in, if offered by TeraBox,
+        // is completed on TeraBox itself and is never handled by ERROR HUB.
+        "terabox" to "https://www.terabox.com/"
     )
     // pages whose cookies are saved, and the cookie domain written for them
     private val pages = mapOf(
@@ -35,7 +38,13 @@ class LoginActivity : Activity() {
         "instagram" to listOf("https://www.instagram.com/", "https://instagram.com/"),
         "facebook" to listOf("https://www.facebook.com/", "https://m.facebook.com/", "https://facebook.com/"),
         "reddit" to listOf("https://www.reddit.com/", "https://reddit.com/", "https://old.reddit.com/"),
-        "x" to listOf("https://x.com/", "https://twitter.com/", "https://www.x.com/", "https://www.twitter.com/")
+        "x" to listOf("https://x.com/", "https://twitter.com/", "https://www.x.com/", "https://www.twitter.com/"),
+        "terabox" to listOf(
+            "https://www.terabox.com/", "https://terabox.com/",
+            "https://www.1024terabox.com/", "https://1024terabox.com/",
+            "https://www.terabox.app/", "https://terabox.app/",
+            "https://www.teraboxapp.com/", "https://teraboxapp.com/"
+        )
     )
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -47,7 +56,8 @@ class LoginActivity : Activity() {
             orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setBackgroundColor(Color.parseColor("#14102f")); setPadding(16, 12, 16, 12)
         }
         val title = TextView(this).apply {
-            text = "Log in to " + site + ", then press Done"; setTextColor(Color.WHITE); textSize = 14f
+            text = if (site == "terabox") "Sign in to TeraBox, then press Done" else "Log in to " + site + ", then press Done"
+            setTextColor(Color.WHITE); textSize = 14f
             layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
         }
         val done = Button(this).apply { text = "Done"; setOnClickListener { saveCookies() } }
@@ -109,7 +119,7 @@ class LoginActivity : Activity() {
                 }
             }
             f.writeText("# Netscape HTTP Cookie File\n" + (keep + lines.distinct()).joinToString("\n") + "\n")
-            Toast.makeText(this, "Login saved for $site", Toast.LENGTH_LONG).show()
+            Toast.makeText(this, if (site == "terabox") "TeraBox session saved on this phone" else "Login saved for $site", Toast.LENGTH_LONG).show()
             setResult(RESULT_OK, intent)
             finish()
         } catch (e: Exception) {
