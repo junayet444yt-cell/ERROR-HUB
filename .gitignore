@@ -1,0 +1,15 @@
+# Secrets and local sessions
+cookies.txt
+terabox.txt
+*.env
+.env*
+*.jks
+*.keystore
+
+# Build/runtime output
+__pycache__/
+*.py[cod]
+.gradle/
+**/build/
+.vscode/
+.idea/

@@ -533,7 +533,7 @@ if(window.Notification&&0)Notification.requestPermission();
 
 /* ---------- files saved on the phone (Android app only) ---------- */
 const lib=E('section','sys nx-pane nx-card');lib.id='nxLib';
-lib.innerHTML='<div class="in"><p class="cap">Files on this phone</p><input class="nx-in" id="nxLq" placeholder="Search files…" aria-label="Search files"><div class="nx-list" id="nxLl"></div><p class="nx-sub">These are the videos this app saved to your Downloads folder. PLAY opens your phone video player.</p></div>';
+lib.innerHTML='<div class="in"><p class="cap">LINK BYPASS · FIND DOWNLOAD FILES</p><p class="nx-sub">Paste a public link with redirect / Continue / Get Link pages. ERROR HUB will look for publicly exposed APK, ZIP, RAR, EXE, PDF and other downloadable files.</p><input class="nx-in" id="nxFhUrl" type="url" inputmode="url" placeholder="Paste download page link…" aria-label="Link bypass URL"><button class="nx-btn pri" id="nxFhGo" type="button" style="width:100%;margin:10px 0 18px;padding:13px">FIND FILES FROM LINK</button><p class="nx-sub">Files saved by the bypass will appear in this list below.</p><div class="nx-divider"></div><p class="cap">FILES ON THIS PHONE</p><input class="nx-in" id="nxLq" placeholder="Search saved files…" aria-label="Search files"><div class="nx-list" id="nxLl"></div><p class="nx-sub">Saved files from video downloads and Link Bypass are listed here. PLAY opens compatible media in your phone player; SHARE sends the file.</p></div>';
 g('card').after(lib);
 let LIB=[];
 function loadLib(){try{LIB=JSON.parse(window.AndroidBridge.listDownloads()||'[]')}catch(e){LIB=[]}renderLib()}
@@ -552,6 +552,13 @@ function renderLib(){
   });
 }
 g('nxLq').oninput=renderLib;
+g('nxFhGo').onclick=()=>{
+  const u=cleanUrl(g('nxFhUrl').value);
+  if(!u){toast('Paste a link first','bad');g('nxFhUrl').focus();return}
+  if(!/^https?:\/\//i.test(u)){toast('Use a full http:// or https:// link','bad');return}
+  setMode('single');setUrl(u);run('files');
+};
+g('nxFhUrl').addEventListener('keydown',e=>{if(e.key==='Enter')g('nxFhGo').click()});
 
 /* ---------- system HUD ---------- */
 const hud=E('section','sys nx-pane nx-card');hud.id='nxHud';

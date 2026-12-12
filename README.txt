@@ -337,3 +337,14 @@ ERROR HUB - V68 CHANGES (on top of V67)
 * 18+: about 60 more adult site addresses (from the toppornsites.com list) are recognised by the 18+ check. The video itself is still fetched by yt-dlp / the page reader. Content with minors stays blocked.
 * NEW extra engine: gallery-dl (in requirements.txt, the APK build and the EXE build). Order when a link fails: yt-dlp -> page reader -> gallery-dl -> downloader websites (SnapGram etc.).
 * REMOVED the SITES tab (the buttons that opened the downloader websites). The websites are only used silently as a fallback.
+
+V68 Link Bypass integration
+---------------------------
+On Android, open the FILES tab to find the new LINK BYPASS panel. Paste a public
+webpage or redirect link and tap FIND FILES FROM LINK. The app uses the existing
+FILE HUNT backend to follow ordinary HTTP redirects and inspect public page links
+for downloadable files. Found downloads are saved through the existing download
+flow and then appear under FILES ON THIS PHONE.
+
+This does not solve CAPTCHA, login, paywall, DRM, anti-bot checks, or private links.
+Some sites require a user to complete their own access steps in a browser first.
