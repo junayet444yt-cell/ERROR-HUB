@@ -1,36 +1,31 @@
-name: Build apps (ERROR)
+name: Build apps (Windows EXE + Android APK)
 
-# This small file never needs to change again. All the real build steps are in the normal folders ci/windows and ci/android.
-# How to run: GitHub > Actions > "Build apps" > Run workflow (give a new release name each time, e.g. v1.0.5).
 on:
   workflow_dispatch:
     inputs:
       tag:
-        description: "Release name (for example v5.10.0)"
-        default: "v5.10.0"
+        description: "Optional release tag (leave blank to use an automatic unique tag)"
+        required: false
+        default: ""
   push:
-    tags: ["v*"]
+    tags:
+      - "v*"
 
 permissions:
   contents: write
 
+concurrency:
+  group: error-hub-release-${{ github.ref }}
+  cancel-in-progress: false
+
 env:
-  GH_TOKEN: ${{ github.token }}
-  TAG: ${{ github.event.inputs.tag || github.ref_name }}
+  TAG: ${{ github.event.inputs.tag || (github.ref_type == 'tag' && github.ref_name) || format('v1.0.{0}', github.run_number) }}
 
 jobs:
-  prepare:
-    runs-on: ubuntu-latest
-    steps:
-      - name: Create the release (if it does not exist yet)
-        run: |
-          gh release view "$TAG" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1 || \
-          gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --title "ERROR HUB DOWNLODER $TAG" \
-            --notes "Windows: download ERROR-HUB-DOWNLODER.exe and double-click it. Android: download ERROR-HUB-DOWNLODER.apk and install it."
-
   windows:
-    needs: prepare
+    name: Build Windows EXE
     runs-on: windows-latest
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
       - uses: ./ci/windows
@@ -41,8 +36,9 @@ jobs:
           cookies_b64: ${{ secrets.COOKIES_B64 }}
 
   android:
-    needs: prepare
+    name: Build Android APK
     runs-on: ubuntu-latest
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
       - uses: ./ci/android
@@ -51,3 +47,66 @@ jobs:
           telemetry_key: ${{ secrets.TELEMETRY_KEY }}
           allowed_emails: ${{ vars.ALLOWED_EMAILS }}
           cookies_b64: ${{ secrets.COOKIES_B64 }}
+
+  publish-release:
+    name: Publish GitHub Release (APK + EXE)
+    needs: [windows, android]
+    if: ${{ needs.windows.result == 'success' && needs.android.result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Download Android APK artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: android-apk
+          path: release-files
+
+      - name: Download Windows EXE artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: windows-exe
+          path: release-files
+
+      - name: Verify both release files exist
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -s release-files/ERROR-HUB-DOWNLODER.apk
+          test -s release-files/ERROR-HUB-DOWNLODER.exe
+          ls -lh release-files/ERROR-HUB-DOWNLODER.apk release-files/ERROR-HUB-DOWNLODER.exe
+
+      - name: Create or update GitHub Release and upload both files
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ env.TAG }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ -z "$RELEASE_TAG" ]; then
+            RELEASE_TAG="v1.0.${GITHUB_RUN_NUMBER}"
+          fi
+          echo "Publishing release: $RELEASE_TAG"
+          if ! gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release create "$RELEASE_TAG" \
+              --repo "$GITHUB_REPOSITORY" \
+              --title "ERROR HUB DOWNLODER $RELEASE_TAG" \
+              --notes "Android APK and Windows EXE from the same successful workflow run."
+          fi
+          uploaded=0
+          for attempt in 1 2 3; do
+            if gh release upload "$RELEASE_TAG" \
+              release-files/ERROR-HUB-DOWNLODER.apk \
+              release-files/ERROR-HUB-DOWNLODER.exe \
+              --clobber --repo "$GITHUB_REPOSITORY"; then
+              uploaded=1
+              break
+            fi
+            echo "Upload attempt $attempt failed; retrying..."
+            sleep 10
+          done
+          test "$uploaded" -eq 1
+          echo "Verifying release assets..."
+          gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name' | tee release-assets.txt
+          grep -Fxq 'ERROR-HUB-DOWNLODER.apk' release-assets.txt
+          grep -Fxq 'ERROR-HUB-DOWNLODER.exe' release-assets.txt
+          echo "SUCCESS: APK and EXE are both attached to $RELEASE_TAG"
